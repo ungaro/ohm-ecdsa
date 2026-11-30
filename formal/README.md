@@ -77,6 +77,16 @@ Lake manifests are committed.
     nonce and signature scalar.
   - `signShare_smul`: the local share formula corresponds to the public
     linear combination of the `u` and `z` commitment points.
+  - `accepts_signShare` / `accepts_signShare_iff`: correct signature shares
+    pass against `A[s] = m·A[u] + r·A[z]`, and only the correct scalar share
+    passes under the prime-order-group abstraction.
+- `OhmEcdsa/Presign.lean` (SPEC §8, C1 invariants I1–I4)
+  - `BeaverOpening.result_eq`: the verified Beaver-opening formula yields
+    `v = a·u` and, with the second triple, `z = u·x`.
+  - `nonce_eq_inverse`: nonzero `v = a·u` gives `k = v⁻¹·a = u⁻¹`.
+  - `c1_correctness`: the complete composition from two valid Beaver openings
+    through nonce inversion, key binding, and online interpolation to
+    `s = k⁻¹·(m + r·x)`.
 
 ## Scope and non-claims
 

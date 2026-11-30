@@ -19,3 +19,8 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.ecdsa_verification_scalar
 #print axioms OhmEcdsa.ecdsa_verification_point
 #print axioms OhmEcdsa.signShare_smul
+#print axioms OhmEcdsa.accepts_signShare
+#print axioms OhmEcdsa.accepts_signShare_iff
+#print axioms OhmEcdsa.BeaverOpening.result_eq
+#print axioms OhmEcdsa.nonce_eq_inverse
+#print axioms OhmEcdsa.c1_correctness

@@ -118,8 +118,9 @@ keep those citations accurate when changing code.
   Cargo workspace member), pinned to Lean/Mathlib 4.36.0. It machine-checks
   Lagrange reconstruction, Feldman share verification, the algebraic
   robustness quorum, the secp256k1 scalar-field instantiation (kernel-checked
-  Lucas primality certificate), and signing/verification algebra; it does not
-  yet model elliptic-curve points or verify the Rust implementation. Keep
+  Lucas primality certificate), the complete C1 Beaver/presign/sign chain, and
+  signature-share commitment correctness; it does not yet model elliptic-curve
+  points or verify the Rust implementation. Keep
   `lean-toolchain` and `lake-manifest.json` committed;
   `.elan/` (optional project-local toolchain) and `.lake/` are gitignored.
 - Parties are numbered `1..=n` (`PartyId = usize`); evaluation point 0 is

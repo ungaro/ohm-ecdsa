@@ -133,6 +133,12 @@ Tests corroborate behavior; they do not discharge proof obligations.
 - **Wire decoders** — `fuzz/` (cargo-fuzz/libFuzzer, dev tool): the
   canonical `Decode` implementations fuzzed for panic-freedom and
   canonical-input handling; see `fuzz/README.md`.
+- **Lean algebraic core** — `cd formal && lake build && lake env lean
+  Audit.lean`: machine-checked interpolation, Feldman consistency, robust
+  reconstruction, the complete C1 Beaver/presign/sign chain, and ECDSA
+  verification algebra over the secp256k1 scalar field. This checks the
+  mathematical model, not Rust implementation equivalence or computational
+  reductions; see `formal/README.md` for exact scope.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity
   heuristic behind the re-randomization lemma; results and

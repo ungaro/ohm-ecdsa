@@ -1,6 +1,7 @@
 module
 
 public import OhmEcdsa.Shamir
+public import OhmEcdsa.Feldman
 
 public section
 
@@ -62,5 +63,22 @@ combination of the `u` and `z` commitment points. -/
 theorem signShare_smul (g : G) (m r u z : F) :
     signShare m r u z • g = m • (u • g) + r • (z • g) := by
   simp [signShare, add_smul, smul_smul]
+
+/-- The correctly computed signature share verifies against
+`A[s] = m·A[u] + r·A[z]`. -/
+theorem accepts_signShare (g : G) (uPoly zPoly : F[X]) (m r point : F) :
+    Accepts g (m • uPoly + r • zPoly) point
+      (signShare m r (uPoly.eval point) (zPoly.eval point)) := by
+  simpa [signShare] using
+    (accepts_eval g (m • uPoly + r • zPoly) point)
+
+/-- Exactly the correctly computed signature share passes the combined
+commitment check in a prime-order group. -/
+theorem accepts_signShare_iff [NoZeroSMulDivisors F G] (g : G) (hg : g ≠ 0)
+    (uPoly zPoly : F[X]) (m r point share : F) :
+    Accepts g (m • uPoly + r • zPoly) point share ↔
+      share = signShare m r (uPoly.eval point) (zPoly.eval point) := by
+  rw [accepts_iff g hg]
+  simp [signShare]
 
 end OhmEcdsa
