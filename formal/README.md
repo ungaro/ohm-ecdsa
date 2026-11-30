@@ -123,6 +123,38 @@ Lake manifests are committed.
   - `tweakedZ_eval_zero`: `z = k⁻¹x` becomes `z′ = k⁻¹(x + τ)`.
   - `additive_tweak_sign_correct`: online signing produces the ECDSA scalar for
     the child key `x + τ`.
+- `OhmEcdsa/State.lean` (SPEC §8.6, §10.3)
+  - `consume_accepted_iff` / `consume_consumed`: only fresh records can be
+    consumed, and a second consume is rejected.
+  - `insert_not_absent`: duplicate insertion is rejected without changing the
+    existing state.
+  - `runRecord_poisoned` / `runRecord_consumed_ne_fresh`: poisoned ids stay
+    burned and consumed records never return to fresh under finite traces.
+  - `restartCommittee_eq_some_iff` / `restartCommittee_zero_slack`: successful
+    restart returns exactly the unblamed survivors at unchanged `T`; zero-slack
+    expulsion is refused.
+- `OhmEcdsa/RobustTriples.lean` (SPEC §7.2, §10.4)
+  - `robust_triple_factory_correct`: accepted shares reconstruct every dealer's
+    committed re-sharing everywhere, and the filtered factory still outputs a
+    low-degree sharing of `α·β`.
+- `OhmEcdsa/Packed.lean` (SPEC §7.4)
+  - `constantPack_eval` / `constantPack_degree_lt`: constant packs hit each
+    vanishing slot and retain degree below `T+B−1`.
+  - `packed_triple_slot_correct`: the FY committee bound and slot bindings give
+    `γ_slot = α_slot·β_slot` at the required degree.
+  - `packed_sign_correct`: slot-point online interpolation with quorum `T+B−1`
+    yields the ECDSA scalar.
+- `OhmEcdsa/Ki.lean` (SPEC §8.7)
+  - `BeaverOpening.sharing_eval` / `sharing_degree_lt` / `sharing_eval_zero`:
+    the online Beaver polynomial has the exact local shares, degree, and opened
+    result required for `z = u·x`.
+  - `ki_sign_correct`: a key-free `u` record composed with online key binding
+    produces the correct signature under the key supplied at signing time.
+- `OhmEcdsa/Dleq.lean` (SPEC §4.4, §7.3)
+  - `dleq_complete`: both Chaum–Pedersen verification equations accept for an
+    honest response `z = w + c·x`.
+  - `dleqResidual_eq_zero_iff` / `dleq_batch_complete`: acceptance means zero
+    residual, and every weighted aggregate accepts when all proofs do.
 
 ## Scope and non-claims
 
@@ -136,9 +168,10 @@ privacy/unforgeability, ROM/AGM/EC-GGM reductions, UC security, adaptive
 corruption, or the G1 heuristic. The robustness theorems cover deterministic
 share filtering and quorum reconstruction, not network liveness, public
 evidence, or blame-token soundness. The triple theorem treats product-proof
-bindings as explicit hypotheses; it does not prove DLEQ security.
+bindings as explicit hypotheses; DLEQ completeness is checked, but extraction,
+zero knowledge, and Fiat–Shamir soundness are not. The record/restart model does
+not establish Rust storage atomicity, durability, or crash recovery.
 
-The next useful milestones are explicit single-use/restart state machines,
-robust reconstruction of a cheating triple dealer's committed re-sharing, and
-packed/KI correctness. An explicit curve model and full computational
-reductions remain separate, substantially larger efforts.
+The planned non-curve roadmap is complete. An explicit curve model,
+computational reductions, and Rust↔Lean refinement remain separate,
+substantially larger efforts. External cryptographer review is still required.

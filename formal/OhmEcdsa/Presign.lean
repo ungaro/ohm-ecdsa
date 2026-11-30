@@ -35,6 +35,12 @@ structure BeaverOpening (F : Type*) [Field F] where
 def BeaverOpening.result (o : BeaverOpening F) : F :=
   o.product + o.delta * o.maskRight + o.epsilon * o.maskLeft + o.delta * o.epsilon
 
+/-- Unfolding equation for the Beaver result, exposed for downstream modules. -/
+theorem BeaverOpening.result_def (o : BeaverOpening F) :
+    o.result = o.product + o.delta * o.maskRight + o.epsilon * o.maskLeft +
+      o.delta * o.epsilon := by
+  simp [BeaverOpening.result]
+
 /-- I1/I3: the Beaver opening is the product of its two input sharings. -/
 theorem BeaverOpening.result_eq (o : BeaverOpening F) :
     o.result = o.right * o.left := by

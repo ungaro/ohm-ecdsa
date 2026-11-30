@@ -39,6 +39,17 @@ theorem reconstruct_signShares {s : Finset ι} {v : ι → F} (uPoly zPoly : F[X
     reconstruct_eq_eval uPoly 0 hvs hu, reconstruct_eq_eval zPoly 0 hvs hz, hu0, hz0]
   ring
 
+/-- Arbitrary-point form of online-share reconstruction, used by packed slots. -/
+theorem reconstruct_signShares_at {s : Finset ι} {v : ι → F}
+    (uPoly zPoly : F[X]) (m r point : F) (hvs : Set.InjOn v s)
+    (hu : uPoly.degree < s.card) (hz : zPoly.degree < s.card) :
+    reconstruct s v
+        (fun i => signShare m r (uPoly.eval (v i)) (zPoly.eval (v i))) point =
+      m * uPoly.eval point + r * zPoly.eval point := by
+  simp only [signShare]
+  rw [reconstruct_add, reconstruct_smul, reconstruct_smul,
+    reconstruct_eq_eval uPoly point hvs hu, reconstruct_eq_eval zPoly point hvs hz]
+
 /-- Scalar form of the ECDSA verification identity. -/
 theorem ecdsa_verification_scalar {k m r x s : F} (hk : k ≠ 0) (hs : s ≠ 0)
     (hsig : s = k⁻¹ * (m + r * x)) : m / s + r / s * x = k := by

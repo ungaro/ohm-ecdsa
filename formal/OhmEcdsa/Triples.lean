@@ -28,10 +28,43 @@ variable {F ι : Type*} [Field F] [DecidableEq ι]
 noncomputable def lagrangeWeight (all : Finset ι) (v : ι → F) (j : ι) (x : F) : F :=
   (Lagrange.basis all v j).eval x
 
+/-- Public Lagrange combination of re-sharings, reconstructing at `point`. -/
+noncomputable def weightedReduction (all : Finset ι) (v : ι → F)
+    (reshare : ι → F[X]) (point : F) : F[X] :=
+  ∑ j ∈ all, lagrangeWeight all v j point • reshare j
+
 /-- T3's public linear combination of all dealers' re-sharing polynomials. -/
 noncomputable def degreeReduction (all : Finset ι) (v : ι → F)
     (reshare : ι → F[X]) : F[X] :=
-  ∑ j ∈ all, lagrangeWeight all v j 0 • reshare j
+  weightedReduction all v reshare 0
+
+/-- A receiver's share of a weighted combination is the same weighted sum of
+the shares it received from every dealer. -/
+theorem weightedReduction_eval (all : Finset ι) (v : ι → F)
+    (reshare : ι → F[X]) (point x : F) :
+    (weightedReduction all v reshare point).eval x =
+      ∑ j ∈ all, lagrangeWeight all v j point * (reshare j).eval x := by
+  simp [weightedReduction, lagrangeWeight, eval_finsetSum, eval_smul, smul_eq_mul]
+
+/-- Scalar multiplication and summation preserve the re-sharings' common
+strict degree bound. -/
+theorem weightedReduction_degree_lt (all : Finset ι) (v : ι → F)
+    (reshare : ι → F[X]) (point : F) (threshold : ℕ)
+    (hdegree : ∀ j ∈ all, (reshare j).degree < threshold) :
+    (weightedReduction all v reshare point).degree < threshold := by
+  refine (degree_sum_le _ _).trans_lt
+    ((Finset.sup_lt_iff (WithBot.bot_lt_coe threshold)).2 ?_)
+  intro j hj
+  exact (degree_smul_le _ _).trans_lt (hdegree j hj)
+
+/-- At its selected point, the weighted combination reconstructs the weighted
+sum of the re-sharings' evaluations there. -/
+theorem weightedReduction_eval_reconstruct (all : Finset ι) (v : ι → F)
+    (reshare : ι → F[X]) (point : F) :
+    (weightedReduction all v reshare point).eval point =
+      reconstruct all v (fun j => (reshare j).eval point) point := by
+  rw [weightedReduction_eval, reconstruct_eq_sum]
+  simp [lagrangeWeight, mul_comm]
 
 /-- A receiver's output share is the same Lagrange-weighted sum of the shares
 it received from every dealer. -/
@@ -39,7 +72,7 @@ theorem degreeReduction_eval (all : Finset ι) (v : ι → F)
     (reshare : ι → F[X]) (x : F) :
     (degreeReduction all v reshare).eval x =
       ∑ j ∈ all, lagrangeWeight all v j 0 * (reshare j).eval x := by
-  simp [degreeReduction, lagrangeWeight, eval_finsetSum, eval_smul, smul_eq_mul]
+  exact weightedReduction_eval all v reshare 0 x
 
 /-- Scalar multiplication and summation preserve the re-sharings' common
 strict degree bound. -/
@@ -47,10 +80,7 @@ theorem degreeReduction_degree_lt (all : Finset ι) (v : ι → F)
     (reshare : ι → F[X]) (threshold : ℕ)
     (hdegree : ∀ j ∈ all, (reshare j).degree < threshold) :
     (degreeReduction all v reshare).degree < threshold := by
-  refine (degree_sum_le _ _).trans_lt
-    ((Finset.sup_lt_iff (WithBot.bot_lt_coe threshold)).2 ?_)
-  intro j hj
-  exact (degree_smul_le _ _).trans_lt (hdegree j hj)
+  exact weightedReduction_degree_lt all v reshare 0 threshold hdegree
 
 omit [DecidableEq ι] in
 /-- The product of two degree-`(threshold−1)` sharings has enough committee
@@ -83,8 +113,7 @@ theorem degreeReduction_eval_zero (all : Finset ι) (v : ι → F)
     (reshare : ι → F[X]) :
     (degreeReduction all v reshare).eval 0 =
       reconstruct all v (fun j => (reshare j).eval 0) 0 := by
-  rw [degreeReduction_eval, reconstruct_eq_sum]
-  simp [lagrangeWeight, mul_comm]
+  exact weightedReduction_eval_reconstruct all v reshare 0
 
 /-- Full §7.2 correctness: valid product bindings make the output a fresh
 low-degree sharing of the product of the two input secrets. -/

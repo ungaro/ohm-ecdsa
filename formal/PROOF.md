@@ -6,9 +6,11 @@ mathematical meaning and assurance boundaries.
 
 ## 1. The one-sentence status
 
-The Lean development machine-checks the **algebraic correctness core** of
-OHM-ECDSA, including the complete C1 presignature-to-signature chain, verified
-openings with robust filtering, and Beaver-triple degree reduction.
+The Lean development machine-checks the complete planned **non-curve
+algebraic and state-machine core** of OHM-ECDSA: C1 presignature-to-signature
+correctness, verified and robust openings, robust triples, committee
+maintenance, single-use/restart policy, packed/KI signing, HD tweaks, and DLEQ
+verification algebra.
 
 It is not yet a cryptographic security proof, a secp256k1 curve formalization,
 or a proof that the Rust implementation matches this model.
@@ -34,7 +36,7 @@ checks are kernel-decided. `Secp256k1Point` is an exponent-form representative
 of the same cyclic group, **not** a curve-coordinate type. It must never be
 used to claim discrete-log hardness.
 
-All 46 principal exported theorems are covered by `Audit.lean`. The audit
+All 81 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -53,6 +55,11 @@ reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 | `OhmEcdsa/Sign.lean` | `reconstruct_signShares`, `accepts_signShare_iff`, `ecdsa_verification_scalar`, `ecdsa_verification_point` | Online shares interpolate to ECDSA; exactly the correct share passes against `A[s]`; standard ECDSA verification reconstructs the nonce |
 | `OhmEcdsa/Presign.lean` | `BeaverOpening.result_eq`, `nonce_eq_inverse`, `c1_correctness` | Beaver multiplication, nonce inversion, key binding, and their composition into the complete C1 equation |
 | `OhmEcdsa/Tweak.lean` | `tweakedZ_eval_zero`, `additive_tweak_sign_correct` | The local update `z′ = z + τu` signs correctly under the child key `x + τ` |
+| `OhmEcdsa/State.lean` | `consume_accepted_iff`, `runRecord_poisoned`, `restartCommittee_zero_slack` | Only fresh records can be consumed; poisoned ids stay burned; restart preserves survivor ids and refuses zero-slack expulsion |
+| `OhmEcdsa/RobustTriples.lean` | `robust_triple_factory_correct` | Accepted shares reconstruct every committed re-sharing, and the filtered triple factory still outputs a low-degree sharing of `α·β` |
+| `OhmEcdsa/Packed.lean` | `constantPack_eval`, `packed_triple_slot_correct`, `packed_sign_correct` | Constant packs hit every slot; FY degree reduction and signing work at slot points with quorum `T+B−1` |
+| `OhmEcdsa/Ki.lean` | `BeaverOpening.sharing_eval_zero`, `ki_sign_correct` | A fresh online Beaver opening constructs `z = u·x` and composes with the key-free `u` record into a correct signature |
+| `OhmEcdsa/Dleq.lean` | `dleq_complete`, `dleqResidual_eq_zero_iff`, `dleq_batch_complete` | Both Chaum–Pedersen equations and arbitrary weighted aggregate residuals accept for honest proofs |
 
 ## 4. The C1 proof
 
@@ -108,10 +115,11 @@ The companion `accepts_signShare_iff` proves the online F6 equation: against
 - **C3 attribution:** unique scalar acceptance is checked by `accepts_iff` and
   `accepts_signShare_iff`. Sender authentication, transcript evidence, and the
   computational framing-freeness argument are not modeled.
-- **C6 robustness:** the survivor-count argument is composed with exact share
-  acceptance and rejection in `robust_open_correct`. Public evidence, network
-  continuation, robust triple reconstruction, and restart execution are not
-  modeled.
+- **C6 robustness:** `robust_open_correct` composes exact share acceptance with
+  quorum reconstruction; `robust_triple_factory_correct` additionally proves
+  public reconstruction of every committed triple re-sharing and continued
+  triple correctness. Public evidence, network continuation, and restart
+  execution are not modeled.
 - **Committee maintenance:** zero-constant refresh and bound re-sharing are
   proved to preserve `x` and `X`. Presignature-store invalidation and the
   complaint/evidence protocol are not modeled.
@@ -120,15 +128,21 @@ The companion `accepts_signShare_iff` proves the online F6 equation: against
 - **C2 privacy / C5 unforgeability:** not formalized. In particular, no Lean
   result here establishes ROM, AGM, EC-GGM, Groth–Shoup, UC, or adaptive
   security.
+- **Storage and restart:** the abstract transition system rejects duplicate
+  insertion and second consumption, keeps poisoned ids terminal, and refuses
+  zero-slack restart. This does not prove Rust atomicity, crash recovery, or
+  durable storage behavior.
+- **Packed/KI and DLEQ:** their algebraic correctness is checked. Slot/party
+  separation assumptions, packed privacy, KI pool behavior, DLEQ extraction,
+  zero knowledge, and Fiat–Shamir soundness are not.
 - **Implementation assurance:** Lean verifies this mathematical model only.
   Rust tests, property tests, vectors, fuzzing, and the testnet demo are
   separate evidence, not a Lean-to-Rust equivalence proof.
 
-## 6. Non-curve milestones: completed and remaining
+## 6. Completed non-curve milestones
 
-The first three milestones are now checked. The remaining milestones use only
-field arithmetic, polynomials, finite sets, scalar modules, and explicit state
-machines. They are ordered by expected value to OHM-ECDSA, not by novelty.
+All planned milestones are now checked. They use only field arithmetic,
+polynomials, finite sets, scalar modules, and explicit state machines.
 
 ### A. Verified openings and full robust reconstruction — checked
 
@@ -162,6 +176,12 @@ not model the network messages or evidence establishing who supplied a share.
 The DLEQ relation is deliberately an explicit hypothesis. No DLEQ security
 proof is needed for this correctness statement, and none is claimed.
 
+`OhmEcdsa/RobustTriples.lean` extends this to §10.4 continuation:
+`robust_triple_factory_correct` proves both that every dealer's accepted shares
+reconstruct its committed re-sharing at every point and that the original
+triple correctness statement still holds. Invalid product proofs do not satisfy
+the binding hypothesis and remain aborting faults.
+
 ### C. Committee refresh, re-sharing, and HD-tweak correctness — checked
 
 `OhmEcdsa/Refresh.lean` and `OhmEcdsa/Tweak.lean` now prove:
@@ -181,43 +201,56 @@ These are correctness results only. Store invalidation, complaint evidence,
 GS21 AKD security, the G1 heuristic, and re-randomization security remain
 outside the model.
 
-### D. Single-use and restart state machines
+### D. Single-use and restart state machines — checked
 
-Model the protocol state independently of cryptography:
+`OhmEcdsa/State.lean` models the protocol state independently of cryptography:
 
-- `fresh → consumed` is atomic and a consumed record cannot be consumed again;
-- duplicate identifiers cannot be inserted;
-- restart poisoned identifiers never become fresh again;
-- expel-and-restart preserves identifiers of survivors and never lowers `T`;
-- zero slack correctly causes refusal rather than an undersized committee.
+- `consume_accepted_iff` and `consume_consumed` permit consumption only from
+  `fresh`, with a second consume rejected;
+- `insert_accepted_iff` and `insert_not_absent` reject duplicate identifiers;
+- `poisoned_step` and `runRecord_poisoned` keep poisoned identifiers terminal
+  under arbitrary finite operation sequences;
+- `runRecord_consumed_ne_fresh` prevents consumed records from returning to
+  `fresh`;
+- `restartCommittee_eq_some_iff` shows that a successful restart returns exactly
+  the unblamed survivors under the unchanged threshold;
+- `restartCommittee_zero_slack` proves refusal after any nonempty expulsion from
+  a minimal committee.
 
-These results would formalize important implementation obligations without
-claiming that the Rust storage engine itself is verified.
+Rejected operations are explicit no-ops. The model does not claim Rust storage
+atomicity, crash recovery, or persistence equivalence.
 
-### E. Packed sharing and key-independent signing
+### E. Packed sharing and key-independent signing — checked
 
-Two comparatively direct extensions are:
+`OhmEcdsa/Packed.lean` proves:
 
-- constant-pack correctness: `q = value + V·r` has `q(e_b) = value` whenever
-  `V(e_b) = 0`, with the specified degree bound;
-- KI signing correctness: the online Beaver binding establishes `z = u·x`, so
-  the existing C1/signing theorem applies after key binding.
+- `constantPack_eval`: `q = value + V·r` has `q(point) = value` whenever
+  `V(point) = 0`;
+- `slotVanishing_eval`: the constructed product polynomial vanishes at every
+  selected slot;
+- `constantPack_degree_lt`: the strict degree bound is `T+B−1`;
+- `packed_triple_slot_correct`: under `n ≥ 2T+2B−3`, slot-bound re-sharings
+  combine to a degree-`d` sharing of `α_slot·β_slot`;
+- `packed_sign_correct`: online signing at the slot point with quorum `T+B−1`
+  yields the ECDSA scalar.
 
-The packed-slot distinctness and quorum side conditions should be explicit.
-Neither result requires curve geometry.
+`OhmEcdsa/Ki.lean` defines the actual online Beaver polynomial and proves its
+per-party formula, degree bound, and opened value. `ki_sign_correct` then
+composes this key-binding step with the existing complete C1 chain. KI records
+are key-free before this online operation; that is a modeling boundary, not a
+storage proof.
 
-### F. DLEQ verification algebra (optional)
+### F. DLEQ verification algebra — checked
 
-Chaum–Pedersen completeness and the two verification equations can be checked
-in a scalar module. Extraction, zero knowledge, and Fiat–Shamir security would
-remain out of scope because they require the ROM/proof-system model.
+`OhmEcdsa/Dleq.lean` proves both Chaum–Pedersen verification equations for
+`z = w + c·x`, the zero-residual characterization, and completeness of arbitrary
+weighted aggregate verification. Extraction, zero knowledge, Fiat–Shamir
+challenge security, and invalid-batch soundness remain out of scope.
 
-## 7. Recommended order
+## 7. Status after the non-curve roadmap
 
-1. Single-use and restart state machines.
-2. Robust reconstruction of a cheating triple dealer's committed re-sharing.
-3. Packed/KI correctness; optional DLEQ verification algebra.
-
-This expands the parts that are specifically OHM-ECDSA while avoiding both
-elliptic-curve infrastructure and premature attempts at full computational
-reductions.
+The planned non-curve roadmap is complete. Further formalization would be a new
+scope: an explicit elliptic-curve/conversion-function model, computational
+ROM/AGM/EC-GGM reductions, or a verified Rust↔Lean refinement. None is needed
+to understand what the current 81 theorems do—and do not—establish. External
+review remains necessary, particularly for the computational proof and G1.
