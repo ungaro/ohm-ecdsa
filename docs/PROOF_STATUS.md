@@ -135,8 +135,9 @@ Tests corroborate behavior; they do not discharge proof obligations.
   canonical-input handling; see `fuzz/README.md`.
 - **Lean algebraic core** — `cd formal && lake build && lake env lean
   Audit.lean`: machine-checked interpolation, Feldman consistency, verified
-  openings with robust filtering, triple-factory degree reduction, the complete
-  C1 Beaver/presign/sign chain, and ECDSA verification algebra over the
+  openings with robust filtering, triple-factory degree reduction,
+  refresh/re-sharing and HD-tweak correctness, the complete C1
+  Beaver/presign/sign chain, and ECDSA verification algebra over the
   secp256k1 scalar field. This checks the
   mathematical model, not Rust implementation equivalence or computational
   reductions; see `formal/PROOF.md` for the theorem-by-theorem explanation and

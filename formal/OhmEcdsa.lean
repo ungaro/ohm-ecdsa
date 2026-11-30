@@ -6,5 +6,7 @@ public import OhmEcdsa.Secp256k1
 public import OhmEcdsa.Robustness
 public import OhmEcdsa.Open
 public import OhmEcdsa.Triples
+public import OhmEcdsa.Refresh
 public import OhmEcdsa.Sign
 public import OhmEcdsa.Presign
+public import OhmEcdsa.Tweak

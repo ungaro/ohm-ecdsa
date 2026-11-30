@@ -24,6 +24,12 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.localProduct_eq_eval
 #print axioms OhmEcdsa.degreeReduction_eval_zero
 #print axioms OhmEcdsa.triple_factory_correct
+#print axioms OhmEcdsa.refreshPolynomial_eval
+#print axioms OhmEcdsa.refreshPolynomial_degree_lt
+#print axioms OhmEcdsa.refresh_preserves_secret
+#print axioms OhmEcdsa.refresh_preserves_commitment
+#print axioms OhmEcdsa.reshare_correct
+#print axioms OhmEcdsa.reshare_preserves_commitment
 #print axioms OhmEcdsa.reconstruct_add
 #print axioms OhmEcdsa.reconstruct_smul
 #print axioms OhmEcdsa.secp256k1Order_prime
@@ -38,3 +44,7 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.BeaverOpening.result_eq
 #print axioms OhmEcdsa.nonce_eq_inverse
 #print axioms OhmEcdsa.c1_correctness
+#print axioms OhmEcdsa.tweakedZ_eval
+#print axioms OhmEcdsa.tweakedZ_degree_lt
+#print axioms OhmEcdsa.tweakedZ_eval_zero
+#print axioms OhmEcdsa.additive_tweak_sign_correct

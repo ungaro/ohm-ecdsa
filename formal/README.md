@@ -92,6 +92,13 @@ Lake manifests are committed.
   - `degreeReduction_eval_zero` / `triple_factory_correct`: the per-dealer
     product bindings make the combined re-sharing a fresh low-degree sharing of
     `α·β`.
+- `OhmEcdsa/Refresh.lean` (SPEC §13.4)
+  - `refreshPolynomial_eval` / `refreshPolynomial_degree_lt`: refresh computes
+    `xⱼ′ = xⱼ + Σᵢ zᵢ(j)` while preserving the degree bound.
+  - `refresh_preserves_secret` / `refresh_preserves_commitment`: zero-constant
+    deals preserve both `x` and the public commitment `X`.
+  - `reshare_correct` / `reshare_preserves_commitment`: old-share-bound deals
+    produce a new-committee sharing of the same `x` with the requested degree.
 - `OhmEcdsa/Sign.lean` (SPEC §9, invariant I4)
   - `reconstruct_signShares`: interpolating `s_j = m·u_j + r·z_j` yields
     `s = k⁻¹·(m + r·x)` from low-degree sharings of `k⁻¹` and `k⁻¹x`.
@@ -110,6 +117,12 @@ Lake manifests are committed.
   - `c1_correctness`: the complete composition from two valid Beaver openings
     through nonce inversion, key binding, and online interpolation to
     `s = k⁻¹·(m + r·x)`.
+- `OhmEcdsa/Tweak.lean` (SPEC §9.4)
+  - `tweakedZ_eval` / `tweakedZ_degree_lt`: the local update is
+    `zⱼ′ = zⱼ + τuⱼ` and retains the sharing degree.
+  - `tweakedZ_eval_zero`: `z = k⁻¹x` becomes `z′ = k⁻¹(x + τ)`.
+  - `additive_tweak_sign_correct`: online signing produces the ECDSA scalar for
+    the child key `x + τ`.
 
 ## Scope and non-claims
 
@@ -125,7 +138,7 @@ share filtering and quorum reconstruction, not network liveness, public
 evidence, or blame-token soundness. The triple theorem treats product-proof
 bindings as explicit hypotheses; it does not prove DLEQ security.
 
-The next useful milestones are refresh/re-sharing correctness, explicit
-single-use/restart state machines, and robust reconstruction of a cheating
-triple dealer's committed re-sharing. An explicit curve model and full
-computational reductions remain separate, substantially larger efforts.
+The next useful milestones are explicit single-use/restart state machines,
+robust reconstruction of a cheating triple dealer's committed re-sharing, and
+packed/KI correctness. An explicit curve model and full computational
+reductions remain separate, substantially larger efforts.

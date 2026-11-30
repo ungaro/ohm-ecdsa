@@ -34,7 +34,7 @@ checks are kernel-decided. `Secp256k1Point` is an exponent-form representative
 of the same cyclic group, **not** a curve-coordinate type. It must never be
 used to claim discrete-log hardness.
 
-All 36 principal exported theorems are covered by `Audit.lean`. The audit
+All 46 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -48,9 +48,11 @@ reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 | `OhmEcdsa/Robustness.lean` | `honest_majority_survivors`, `robust_reconstruct` | Honest majority leaves at least `T` survivors after at most `T−1` expulsions, and their shares reconstruct correctly |
 | `OhmEcdsa/Open.lean` | `mem_acceptedSenders_iff`, `mem_rejectedSenders_of_ne`, `robust_open_correct` | Point checks accept exactly the committed scalar evaluations, reject every wrong scalar, and leave an honest-majority quorum that reconstructs the committed value |
 | `OhmEcdsa/Triples.lean` | `product_degree_lt_card`, `degreeReduction_degree_lt`, `triple_factory_correct` | Local products lie on `pα·pβ`; the Lagrange-weighted re-sharings form a fresh degree-`(T−1)` sharing of `α·β` |
+| `OhmEcdsa/Refresh.lean` | `refresh_preserves_secret`, `reshare_correct`, `refresh_preserves_commitment`, `reshare_preserves_commitment` | Zero-constant refresh and old-share-bound re-sharing preserve `x` and `X` while producing fresh sharings of the required degree |
 | `OhmEcdsa/Secp256k1.lean` | `secp256k1_accepts_iff` | Feldman consistency instantiated at secp256k1's scalar field and cyclic-group algebra |
 | `OhmEcdsa/Sign.lean` | `reconstruct_signShares`, `accepts_signShare_iff`, `ecdsa_verification_scalar`, `ecdsa_verification_point` | Online shares interpolate to ECDSA; exactly the correct share passes against `A[s]`; standard ECDSA verification reconstructs the nonce |
 | `OhmEcdsa/Presign.lean` | `BeaverOpening.result_eq`, `nonce_eq_inverse`, `c1_correctness` | Beaver multiplication, nonce inversion, key binding, and their composition into the complete C1 equation |
+| `OhmEcdsa/Tweak.lean` | `tweakedZ_eval_zero`, `additive_tweak_sign_correct` | The local update `z′ = z + τu` signs correctly under the child key `x + τ` |
 
 ## 4. The C1 proof
 
@@ -110,6 +112,11 @@ The companion `accepts_signShare_iff` proves the online F6 equation: against
   acceptance and rejection in `robust_open_correct`. Public evidence, network
   continuation, robust triple reconstruction, and restart execution are not
   modeled.
+- **Committee maintenance:** zero-constant refresh and bound re-sharing are
+  proved to preserve `x` and `X`. Presignature-store invalidation and the
+  complaint/evidence protocol are not modeled.
+- **HD tweaks:** the local `z′ = z + τu` update and child-key signing equation
+  are checked. GS21 AKD security and the G1 re-randomization heuristic are not.
 - **C2 privacy / C5 unforgeability:** not formalized. In particular, no Lean
   result here establishes ROM, AGM, EC-GGM, Groth–Shoup, UC, or adaptive
   security.
@@ -119,7 +126,7 @@ The companion `accepts_signShare_iff` proves the online F6 equation: against
 
 ## 6. Non-curve milestones: completed and remaining
 
-The first two milestones are now checked. The remaining milestones use only
+The first three milestones are now checked. The remaining milestones use only
 field arithmetic, polynomials, finite sets, scalar modules, and explicit state
 machines. They are ordered by expected value to OHM-ECDSA, not by novelty.
 
@@ -155,18 +162,24 @@ not model the network messages or evidence establishing who supplied a share.
 The DLEQ relation is deliberately an explicit hypothesis. No DLEQ security
 proof is needed for this correctness statement, and none is claimed.
 
-### C. Committee refresh, re-sharing, and HD-tweak correctness
+### C. Committee refresh, re-sharing, and HD-tweak correctness — checked
 
-Useful field/polynomial statements include:
+`OhmEcdsa/Refresh.lean` and `OhmEcdsa/Tweak.lean` now prove:
 
-- zero-constant refresh preserves the shared secret and public commitment;
-- re-sharing over a new committee preserves the secret under the old
-  committee's Lagrange coefficients;
-- for an additive tweak `τ`, `x′ = x + τ` and `z′ = z + τu` give signing
-  correctness under the tweaked key.
+- `refresh_preserves_secret` / `refresh_preserves_commitment`: zero-constant
+  refresh preserves both the shared secret and public commitment;
+- `refreshPolynomial_eval` / `refreshPolynomial_degree_lt`: every refreshed
+  share has the specified additive form and the original degree bound;
+- `reshare_correct` / `reshare_preserves_commitment`: re-sharing over a new
+  committee preserves the secret and public commitment under the old
+  committee's Lagrange coefficients, with the new degree bound;
+- `tweakedZ_eval_zero` / `additive_tweak_sign_correct`: for an additive tweak
+  `τ`, `z′ = z + τu` binds the presignature to `x + τ` and online interpolation
+  yields the corresponding ECDSA scalar.
 
-These are correctness results only. They say nothing about the G1 heuristic or
-re-randomization security.
+These are correctness results only. Store invalidation, complaint evidence,
+GS21 AKD security, the G1 heuristic, and re-randomization security remain
+outside the model.
 
 ### D. Single-use and restart state machines
 
@@ -201,10 +214,9 @@ remain out of scope because they require the ROM/proof-system model.
 
 ## 7. Recommended order
 
-1. Refresh/re-share and HD-tweak correctness.
-2. Single-use and restart state machines.
-3. Robust reconstruction of a cheating triple dealer's committed re-sharing.
-4. Packed/KI correctness; optional DLEQ verification algebra.
+1. Single-use and restart state machines.
+2. Robust reconstruction of a cheating triple dealer's committed re-sharing.
+3. Packed/KI correctness; optional DLEQ verification algebra.
 
 This expands the parts that are specifically OHM-ECDSA while avoiding both
 elliptic-curve infrastructure and premature attempts at full computational
