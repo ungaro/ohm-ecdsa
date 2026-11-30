@@ -134,7 +134,7 @@ Tests corroborate behavior; they do not discharge proof obligations.
   canonical `Decode` implementations fuzzed for panic-freedom and
   canonical-input handling; see `fuzz/README.md`.
 - **Lean algebraic core** — `cd formal && lake build && lake env lean
-  Audit.lean`: 105 machine-checked theorems covering the complete C1 chain,
+  Audit.lean`: 111 machine-checked theorems covering the complete C1 chain,
   verified openings, robust triple continuation, refresh/re-sharing,
   single-use/restart policy, packed/KI signing, HD tweaks, ECDSA verification,
   DLEQ verification algebra, explicit secp256k1 affine points/conversion, low-`s`

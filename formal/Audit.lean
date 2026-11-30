@@ -56,6 +56,12 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.secp256k1ExponentEquivBaseSubgroup_apply_one
 #print axioms OhmEcdsa.secp256k1ExponentToPoint_apply_intCast
 #print axioms OhmEcdsa.secp256k1ExponentToPoint_injective
+#print axioms OhmEcdsa.secp256k1Subgroup_nsmul_order
+#print axioms OhmEcdsa.secp256k1SubgroupGenerator_ne_zero
+#print axioms OhmEcdsa.secp256k1_subgroup_accepts_iff
+#print axioms OhmEcdsa.secp256k1_subgroup_accepts_signShare_iff
+#print axioms OhmEcdsa.secp256k1_subgroup_ecdsa_verification_point
+#print axioms OhmEcdsa.secp256k1ExponentEquivBaseSubgroup_map_smul
 #print axioms OhmEcdsa.lowS_eq_self_or_neg
 #print axioms OhmEcdsa.lowS_val_le
 #print axioms OhmEcdsa.lowS_idempotent

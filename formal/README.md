@@ -175,6 +175,16 @@ Lake manifests are committed.
   - `secp256k1ExponentToPoint_apply_intCast` /
     `secp256k1ExponentToPoint_injective`: the induced embedding into actual curve
     points sends exponent `i` to `i • G` and is injective.
+- `OhmEcdsa/Secp256k1Subgroup.lean`
+  - `secp256k1Subgroup_nsmul_order`: every base-point-subgroup point is
+    annihilated by `q`, giving its natural `ZMod q`-module structure.
+  - `secp256k1_subgroup_accepts_iff` /
+    `secp256k1_subgroup_accepts_signShare_iff`: exact Feldman and signing-share
+    acceptance on actual curve-subgroup points, not just exponent representatives.
+  - `secp256k1_subgroup_ecdsa_verification_point`: ECDSA verification algebra
+    instantiated at the explicit subgroup generator.
+  - `secp256k1ExponentEquivBaseSubgroup_map_smul`: the exponent/subgroup
+    equivalence respects the natural scalar action.
 - `OhmEcdsa/LowS.lean`
   - `lowS_val_le` / `lowS_idempotent`: normalization chooses between `s` and
     `-s`, produces canonical value at most `⌊q/2⌋`, and is idempotent.
@@ -189,8 +199,9 @@ module and instantiates the secp256k1 scalar field. Its `Secp256k1Point` is an
 exponent-form cyclic-group representative, not itself an elliptic-curve point
 type; it must not be used to claim discrete-log hardness. The explicit affine
 model now checks secp256k1's equation, conversion, low-`s` algebra, and exact
-base-point order. An additive equivalence identifies the exponent model with the
-**base-point subgroup**, with an injective embedding into actual curve points.
+base-point order. A scalar-linear additive equivalence identifies the exponent
+model with the **base-point subgroup**, whose natural `ZMod q` module supports
+exact Feldman/sign-share checks and ECDSA verification on actual curve points.
 Whole-curve cardinality, cofactor, and cyclicity remain unproved. Rust implementation
 equivalence, transport, evidence, computational privacy/unforgeability,
 ROM/AGM/EC-GGM reductions, UC security, adaptive corruption, and the G1
