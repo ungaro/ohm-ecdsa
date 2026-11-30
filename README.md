@@ -228,12 +228,14 @@ that are machine-independent (sources and timing context:
 | Presignatures | key-independent | key-independent, batched | key-dependent by default (§12.3); optional key-independent pools (§8.7) |
 | Reported presig cost | 34 ms (AWS, LAN) | 1.3 ms amortized at batch 10,000 | 9.7 ms; 5.2 ms packed |
 | Reported online cost | 19.9 ms end-to-end | ≈80 µs local + network | 0.28 ms local |
-| Assumptions | ECDLP | ECDLP + GGM + coordinator | ECDLP + ROM |
+| Assumptions | ECDLP | ECDLP + GGM + coordinator | ECDLP + ROM + AGM + GS presignature EUF |
 | Patent status | US 11,757,657 | per Dfns | none — prior-art published |
 
 Timings are quoted from the respective papers under different hardware
-and network conditions — treat them as context, not a shootout. The
-rows that matter: identifiability, delivery, and encumbrance.
+and network conditions — treat them as context, not a shootout. OHM's
+assumptions column describes the proved game-based claim (PROOF §8.3):
+AGM+ROM under ECDLP and the Groth–Shoup presignature-ECDSA assumption.
+The rows that matter: identifiability, delivery, and encumbrance.
 
 And against the open-source implementations (verified from their own
 docs, July 2026):
@@ -284,11 +286,14 @@ above) changes what teams can build and operate themselves:
   legally accountable entities (issuer, custodian, auditor, HSM
   provider, recovery agent) enforces segregation of duties
   cryptographically. Identifiable abort turns "who touched this signing
-  session" into a verifiable fact: every deviation yields a blame token
-  checkable offline (SPEC §10.2 — the mechanism is implemented and
-  demonstrated in `examples/blame_token.rs`; a production deployment
-  still needs the full §13.1 transport: mTLS, echo broadcast, transcript
-  persistence) — usable for SLAs, insurance, examiner reviews.
+  session" into a verifiable fact: every verified deviation names its
+  sender, and signed-envelope evidence supports offline blame-token checks
+  (SPEC §10.2/§A.4). The mechanism is demonstrated in
+  `examples/blame_token.rs`; the node archives F2/F6 token files and logs
+  other fault classes with consistent blame. The resulting evidence is
+  usable for SLAs, insurance, and examiner reviews; a production deployment
+  still needs the full §13.1 transport: mTLS, echo broadcast, and
+  transcript persistence.
   HD tweaks (§9.4) derive unlimited per-fund or per-investor sub-keys
   locally — one key ceremony, not one per listing.
 * **Long-lived keys with proactive security.** Epoch refresh (§13.4,
@@ -504,7 +509,6 @@ flat re-exports preserving every public path (see `node/README.md`).
 | `runtime/store` | 8.6 | single-use presignature store (atomic consume, `clear` for epoch changes) |
 | `runtime/policy` | 10.3 | `restart_committee` — expel-and-restart committee computation (never lowers `t`) |
 | `protocol/refresh` | 13.4 | committee maintenance with `X` unchanged: proactive zero-constant refresh (`refresh`) and re-sharing to a new committee with public old-share binding (`reshare`), `ReshareTamper` hooks |
-| `runtime/transport` | 4.7, 10.2, 13.1, 13.2 | transport seam: `Envelope` message contract, sync `Transport` trait, `SimTransport` reference impl, `drive_dkg` transport-driven keygen driver, signed envelopes (`SignedEnvelope`/`SigningTransport`), offline-verifiable `BlameToken`, `drive_dkg_signed` |
 | `runtime/transport` | 4.7, 10.2, 13.1, 13.2 | transport seam: `Envelope` message contract, sync `Transport` trait, `SimTransport` reference impl, `drive_dkg` transport-driven keygen driver, canonical `Encode`/`Decode` wire format, signed envelopes (`SignedEnvelope`/`SigningTransport`), offline-verifiable `BlameToken`, `drive_dkg_signed` |
 | `runtime/sim` | 4.7, 10.3, 13.2 | reference orchestrator (keygen routes through the `transport` seam), §10.3 restart wrappers |
 | `node/` (crate `ohm-ecdsa-node`) | 4.7, 10.2, 10.3, 10.4, 13.1, 13.2, 8.7 | transport companion: full-mesh real TCP, signed envelopes verified on receipt, echo broadcast; M1 `MeshTransport` orchestrator driver; M2 `PartyNode` per-party drivers (keygen with §6.1 wire complaints, §9/§10.4 signing, process separation, `mesh_perf` benchmark); M3a per-node offline factory (§7.2 triples + §8 presign over the wire — the demo signs under its own keygen's key); M3b durable stores + transcript/blame archive + auditor; M3c optional committee-pinned mTLS (`node/src/net/tls.rs`); §8.7 KI mode over the wire (`presign_ki` + 2-round `sign_ki`, in-memory key-free pool, `--ki` demo); H2 network resilience (reconnect + journal re-sync, clean shutdown, IO timeouts, DoS guards with `MeshMetrics`, concurrent sessions — `--factory` demo); H4 opt-in §10.4-robust drivers (`presign_robust`, `triple_robust` with the request/supply reconstruction rounds, `sign_ki_robust`) + §10.3 expel-and-restart wrappers (`keygen_with_restart`, `presign_with_restart`, `--restart` demo) |
