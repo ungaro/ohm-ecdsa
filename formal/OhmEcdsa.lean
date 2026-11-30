@@ -4,5 +4,7 @@ public import OhmEcdsa.Shamir
 public import OhmEcdsa.Feldman
 public import OhmEcdsa.Secp256k1
 public import OhmEcdsa.Robustness
+public import OhmEcdsa.Open
+public import OhmEcdsa.Triples
 public import OhmEcdsa.Sign
 public import OhmEcdsa.Presign

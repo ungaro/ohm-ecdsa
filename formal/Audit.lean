@@ -3,6 +3,8 @@ module
 public import OhmEcdsa
 
 #print axioms OhmEcdsa.reconstruct_eq_eval
+#print axioms OhmEcdsa.reconstruct_eq_sum
+#print axioms OhmEcdsa.reconstruct_congr
 #print axioms OhmEcdsa.eq_of_degree_lt_of_eval_eq_on
 #print axioms OhmEcdsa.evalCommitment_eq_eval_smul
 #print axioms OhmEcdsa.accepts_eval
@@ -10,6 +12,18 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.evalCommitment_add
 #print axioms OhmEcdsa.honest_majority_survivors
 #print axioms OhmEcdsa.robust_reconstruct
+#print axioms OhmEcdsa.mem_acceptedSenders
+#print axioms OhmEcdsa.accepted_share_eq
+#print axioms OhmEcdsa.mem_acceptedSenders_iff
+#print axioms OhmEcdsa.mem_rejectedSenders_of_ne
+#print axioms OhmEcdsa.sdiff_rejectedSenders
+#print axioms OhmEcdsa.robust_open_correct
+#print axioms OhmEcdsa.degreeReduction_eval
+#print axioms OhmEcdsa.degreeReduction_degree_lt
+#print axioms OhmEcdsa.product_degree_lt_card
+#print axioms OhmEcdsa.localProduct_eq_eval
+#print axioms OhmEcdsa.degreeReduction_eval_zero
+#print axioms OhmEcdsa.triple_factory_correct
 #print axioms OhmEcdsa.reconstruct_add
 #print axioms OhmEcdsa.reconstruct_smul
 #print axioms OhmEcdsa.secp256k1Order_prime

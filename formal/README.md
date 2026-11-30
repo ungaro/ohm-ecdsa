@@ -5,6 +5,9 @@ Rust Cargo workspace. It machine-checks a growing mathematical model of the
 protocol; it does not yet prove that the Rust implementation implements that
 model.
 
+See [`formal/PROOF.md`](./PROOF.md) for the theorem-by-theorem explanation,
+assurance boundaries, and the roadmap for further non-curve formalization.
+
 The toolchain is pinned to Lean **4.36.0** and Mathlib **v4.36.0**;
 `lake-manifest.json` pins the complete dependency graph.
 
@@ -67,8 +70,28 @@ Lake manifests are committed.
     leave at least `T` survivors.
   - `robust_reconstruct`: interpolation over those surviving distinct party
     points still reconstructs the polynomial at every point.
-- `OhmEcdsa/Shamir.lean` also proves that reconstruction commutes with
-  addition and scalar multiplication of share functions.
+- `OhmEcdsa/Shamir.lean` also proves the explicit Lagrange-coefficient formula,
+  congruence of reconstruction under equal share values, and linearity under
+  addition and scalar multiplication.
+- `OhmEcdsa/Open.lean` (SPEC §4.6, §10.4, C3/C6 composition)
+  - `mem_acceptedSenders_iff` / `accepted_share_eq`: accepted senders supply
+    exactly the scalar evaluations fixed by the public commitment.
+  - `mem_rejectedSenders_of_ne`: every wrong scalar from a committee member is
+    rejected.
+  - `sdiff_rejectedSenders`: removing rejected senders leaves exactly the
+    accepted set.
+  - `robust_open_correct`: the accepted honest-majority quorum reconstructs the
+    committed value at an arbitrary point after filtering every bad share.
+- `OhmEcdsa/Triples.lean` (SPEC §7.2)
+  - `product_degree_lt_card`: two degree-`(T−1)` input sharings have a product
+    of degree at most `2T−2`, hence below the committee size when
+    `n ≥ 2T−1`, including the zero-polynomial cases.
+  - `degreeReduction_eval` / `degreeReduction_degree_lt`: each output share is
+    the Lagrange-weighted sum of its received re-shares, and the combined
+    polynomial retains degree below `T`.
+  - `degreeReduction_eval_zero` / `triple_factory_correct`: the per-dealer
+    product bindings make the combined re-sharing a fresh low-degree sharing of
+    `α·β`.
 - `OhmEcdsa/Sign.lean` (SPEC §9, invariant I4)
   - `reconstruct_signShares`: interpolating `s_j = m·u_j + r·z_j` yields
     `s = k⁻¹·(m + r·x)` from low-degree sharings of `k⁻¹` and `k⁻¹x`.
@@ -97,9 +120,12 @@ it must not be used to claim discrete-log hardness. The conversion function
 `r = F(k•G)`, low-`s` normalization, and Rust implementation equivalence are
 not yet formalized. Neither are transport, evidence, computational
 privacy/unforgeability, ROM/AGM/EC-GGM reductions, UC security, adaptive
-corruption, or the G1 heuristic. The robustness theorem covers quorum
-reconstruction, not network liveness or blame-token soundness.
+corruption, or the G1 heuristic. The robustness theorems cover deterministic
+share filtering and quorum reconstruction, not network liveness, public
+evidence, or blame-token soundness. The triple theorem treats product-proof
+bindings as explicit hypotheses; it does not prove DLEQ security.
 
-The next useful milestone is an explicit elliptic-curve point model and the
-ECDSA conversion-function correctness statement. Full computational
-reductions remain a separate, substantially larger formalization effort.
+The next useful milestones are refresh/re-sharing correctness, explicit
+single-use/restart state machines, and robust reconstruction of a cheating
+triple dealer's committed re-sharing. An explicit curve model and full
+computational reductions remain separate, substantially larger efforts.

@@ -22,11 +22,24 @@ variable {F ι : Type*} [Field F] [DecidableEq ι]
 noncomputable def reconstruct (s : Finset ι) (v : ι → F) (shares : ι → F) (x : F) : F :=
   (Lagrange.interpolate s v shares).eval x
 
+/-- Explicit Lagrange-coefficient form of reconstruction. -/
+theorem reconstruct_eq_sum (s : Finset ι) (v : ι → F) (shares : ι → F) (x : F) :
+    reconstruct s v shares x =
+      ∑ i ∈ s, shares i * (Lagrange.basis s v i).eval x := by
+  simp [reconstruct, Lagrange.interpolate_apply, eval_finsetSum]
+
 /-- The interpolation of a low-degree polynomial reproduces it everywhere. -/
 theorem reconstruct_eq_eval {s : Finset ι} {v : ι → F} (p : F[X]) (x : F)
     (hvs : Set.InjOn v s) (hp : p.degree < s.card) :
     reconstruct s v (fun i => p.eval (v i)) x = p.eval x := by
   rw [reconstruct, ← Lagrange.eq_interpolate hvs hp]
+
+/-- Reconstruction depends only on the shares at the selected nodes. -/
+theorem reconstruct_congr {s : Finset ι} {v : ι → F} {f g : ι → F}
+    (h : ∀ i ∈ s, f i = g i) (x : F) :
+    reconstruct s v f x = reconstruct s v g x := by
+  simp only [reconstruct]
+  rw [Lagrange.interpolate_eq_of_values_eq_on _ _ h]
 
 /-- Two low-degree polynomials agreeing on distinct nodes are identical. -/
 theorem eq_of_degree_lt_of_eval_eq_on {s : Finset ι} {v : ι → F} {p q : F[X]}
