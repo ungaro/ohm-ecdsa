@@ -7,6 +7,8 @@ model.
 
 See [`formal/PROOF.md`](./PROOF.md) for the theorem-by-theorem explanation,
 assurance boundaries, and the roadmap for further non-curve formalization.
+The hax/Aeneas Rust-extraction spike and its explicit trusted boundary are in
+[`formal/RUST_REFINEMENT.md`](./RUST_REFINEMENT.md).
 
 The toolchain is pinned to Lean **4.36.0** and Mathlib **v4.36.0**;
 `lake-manifest.json` pins the complete dependency graph.
@@ -50,6 +52,9 @@ Lake manifests are committed.
     secret point zero and packed slot points.
   - `eq_of_degree_lt_of_eval_eq_on`: two low-degree polynomials agreeing on
     the same distinct nodes are identical.
+  - `eval_basis_eq_lagrangeCoefficient` / `reconstruct_eq_explicit_sum`: the
+    nested-product coefficient and reconstruction formulas implemented in Rust
+    are identified with Mathlib's Lagrange basis and interpolation.
 - `OhmEcdsa/Feldman.lean` (SPEC §4.2)
   - `evalCommitment_eq_eval_smul`: `Σ_e x^e • (a_e • g) = p(x) • g`.
   - `accepts_eval`: the correct scalar share passes point-equality

@@ -28,6 +28,24 @@ theorem reconstruct_eq_sum (s : Finset ι) (v : ι → F) (shares : ι → F) (x
       ∑ i ∈ s, shares i * (Lagrange.basis s v i).eval x := by
   simp [reconstruct, Lagrange.interpolate_apply, eval_finsetSum]
 
+/-- Explicit coefficient computed by the Rust nested-product implementation:
+`∏_{j≠i}(x-v_j) / ∏_{j≠i}(v_i-v_j)`. -/
+def lagrangeCoefficient (s : Finset ι) (v : ι → F) (i : ι) (x : F) : F :=
+  (∏ j ∈ s.erase i, (x - v j)) * (∏ j ∈ s.erase i, (v i - v j))⁻¹
+
+/-- The explicit nested-product coefficient is exactly the Lagrange basis
+polynomial evaluated at `x`. This is the specification bridge for Rust's
+`lagrange_coeffs_at`. -/
+theorem eval_basis_eq_lagrangeCoefficient (s : Finset ι) (v : ι → F) (i : ι) (x : F) :
+    (Lagrange.basis s v i).eval x = lagrangeCoefficient s v i x := by
+  simp [lagrangeCoefficient, Lagrange.basis, Lagrange.basisDivisor,
+    Finset.prod_mul_distrib, ← map_prod, ← Finset.prod_inv_distrib, eval_prod, mul_comm]
+
+/-- Reconstruction in the explicit coefficient form implemented in Rust. -/
+theorem reconstruct_eq_explicit_sum (s : Finset ι) (v : ι → F) (shares : ι → F) (x : F) :
+    reconstruct s v shares x = ∑ i ∈ s, shares i * lagrangeCoefficient s v i x := by
+  simp [reconstruct_eq_sum, eval_basis_eq_lagrangeCoefficient]
+
 /-- The interpolation of a low-degree polynomial reproduces it everywhere. -/
 theorem reconstruct_eq_eval {s : Finset ι} {v : ι → F} (p : F[X]) (x : F)
     (hvs : Set.InjOn v s) (hp : p.degree < s.card) :

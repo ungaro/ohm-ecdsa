@@ -1,0 +1,12 @@
+# Reproducible Rust→Lean extraction targets (hax/Aeneas).
+# Generated Lean projects live under proofs/<scenario>/lean/.
+
+[scenario.sign-share]
+package = "ohm-ecdsa"
+backend = "lean"
+include = ["ohm_ecdsa::protocol::sign::sign_share"]
+
+[scenario.shamir-lagrange]
+package = "ohm-ecdsa"
+backend = "lean"
+include = ["ohm_ecdsa::primitives::shamir::lagrange_coeffs_at"]

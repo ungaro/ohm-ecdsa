@@ -7,6 +7,9 @@
 /frontend/pkg
 /frontend/node_modules
 
+# Local verification-tool installations and caches
+/.tools
+
 # Local Lean toolchain, dependency checkouts, and build artifacts (formal/)
 /formal/.elan
 /formal/.lake

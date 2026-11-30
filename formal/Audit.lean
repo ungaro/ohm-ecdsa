@@ -4,6 +4,8 @@ public import OhmEcdsa
 
 #print axioms OhmEcdsa.reconstruct_eq_eval
 #print axioms OhmEcdsa.reconstruct_eq_sum
+#print axioms OhmEcdsa.eval_basis_eq_lagrangeCoefficient
+#print axioms OhmEcdsa.reconstruct_eq_explicit_sum
 #print axioms OhmEcdsa.reconstruct_congr
 #print axioms OhmEcdsa.eq_of_degree_lt_of_eval_eq_on
 #print axioms OhmEcdsa.evalCommitment_eq_eval_smul

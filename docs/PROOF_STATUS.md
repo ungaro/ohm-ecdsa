@@ -134,7 +134,7 @@ Tests corroborate behavior; they do not discharge proof obligations.
   canonical `Decode` implementations fuzzed for panic-freedom and
   canonical-input handling; see `fuzz/README.md`.
 - **Lean algebraic core** — `cd formal && lake build && lake env lean
-  Audit.lean`: 115 machine-checked theorems covering the complete C1 chain,
+  Audit.lean`: 117 machine-checked theorems covering the complete C1 chain,
   verified openings, robust triple continuation, refresh/re-sharing,
   single-use/restart policy, packed/KI signing, HD tweaks, ECDSA verification,
   DLEQ verification algebra, explicit secp256k1 affine points/conversion, low-`s`
@@ -143,6 +143,10 @@ Tests corroborate behavior; they do not discharge proof obligations.
   mathematical model, not Rust implementation equivalence or computational
   reductions; see `formal/PROOF.md` for the theorem-by-theorem explanation and
   `formal/README.md` for build instructions.
+- **Rust→Lean extraction spike** — `hax.toml` + `proofs/`: extracted
+  `sign_share` is proved equal to `m·u + r·z` under an explicit `ZMod q` model
+  of k256 scalar addition/multiplication. This is not full implementation or
+  k256-internal equivalence; see `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity
   heuristic behind the re-randomization lemma; results and
