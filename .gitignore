@@ -7,6 +7,10 @@
 /frontend/pkg
 /frontend/node_modules
 
+# Local Lean toolchain, dependency checkouts, and build artifacts (formal/)
+/formal/.elan
+/formal/.lake
+
 # Sage preparse artifacts and Python bytecode (analysis/)
 *.sage.py
 __pycache__/

@@ -114,6 +114,14 @@ keep those citations accurate when changing code.
   never in `[dependencies]`): `proptest` (`=1.5.0`, pinned for MSRV —
   newer releases pull `tempfile`/`getrandom` versions needing edition2024
   toolchains).
+- Formalization: `formal/` is a separate Lean 4 + Mathlib Lake package (not a
+  Cargo workspace member), pinned to Lean/Mathlib 4.36.0. It machine-checks
+  Lagrange reconstruction, Feldman share verification, the algebraic
+  robustness quorum, the secp256k1 scalar-field instantiation (kernel-checked
+  Lucas primality certificate), and signing/verification algebra; it does not
+  yet model elliptic-curve points or verify the Rust implementation. Keep
+  `lean-toolchain` and `lake-manifest.json` committed;
+  `.elan/` (optional project-local toolchain) and `.lake/` are gitignored.
 - Parties are numbered `1..=n` (`PartyId = usize`); evaluation point 0 is
   reserved for the secret.
 - Fiat–Shamir / hashing domain separation uses versioned tags in
@@ -124,6 +132,11 @@ keep those citations accurate when changing code.
 Commands run workspace-wide by default (both crates); scope to the core
 with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
 
+- `cd formal && lake exe cache get && lake build` — build the Lean 4 formal
+  core; `lake env lean Audit.lean` prints every exported theorem's axioms
+  (only Lean's standard logical axioms are expected). With the optional
+  project-local toolchain, prefix commands with `ELAN_HOME="$PWD/.elan"` and
+  invoke `.elan/bin/lake` instead. No `sorry` or project-defined `axiom`.
 - `cargo build` / `cargo build --workspace` — build the library and the
   node crate.
 - `cargo test -p ohm-ecdsa` — runs 31 unit tests (inline `#[cfg(test)]`
