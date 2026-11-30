@@ -19,7 +19,7 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 0
 
 /-- The order of the secp256k1 base-point subgroup. -/
-def secp256k1Order : ℕ :=
+@[expose] def secp256k1Order : ℕ :=
   0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 
 theorem secp256k1Prime_2 : Nat.Prime 2 := by norm_num

@@ -57,7 +57,7 @@ theorem secp256k1Generator_equation :
   decide
 
 /-- The standard base point as an explicit affine curve point. -/
-def secp256k1BasePoint : secp256k1Curve.Point :=
+@[expose] def secp256k1BasePoint : secp256k1Curve.Point :=
   .mk secp256k1Generator_equation
 
 /-- The canonical integer representative of an affine x-coordinate; infinity
@@ -101,6 +101,10 @@ theorem secp256k1XCoordinate_eq_iff (P Q : secp256k1Curve.Point) :
       simp only [secp256k1XCoordinate, Option.some.injEq]
       rw [(ZMod.val_injective secp256k1FieldOrder).eq_iff]
       exact WeierstrassCurve.Affine.Point.X_eq_iff
+
+/-- The explicit base point is not the point at infinity. -/
+theorem secp256k1BasePoint_ne_zero : secp256k1BasePoint ≠ 0 := by
+  exact WeierstrassCurve.Affine.Point.some_ne_zero _
 
 /-- The explicit base point has the standard x-coordinate. -/
 theorem secp256k1BasePoint_x :
