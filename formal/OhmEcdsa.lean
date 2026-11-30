@@ -7,6 +7,7 @@ public import OhmEcdsa.Secp256k1Curve
 public import OhmEcdsa.Secp256k1Linkage
 public import OhmEcdsa.Secp256k1Subgroup
 public import OhmEcdsa.LowS
+public import OhmEcdsa.Secp256k1Verification
 public import OhmEcdsa.Robustness
 public import OhmEcdsa.Open
 public import OhmEcdsa.Triples

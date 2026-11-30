@@ -11,8 +11,8 @@ public section
 The signing theorem reconstructs `s = k⁻¹ · (m + r·x)` from the local shares
 `s_j = m·u_j + r·z_j`, where `u` and `z` are low-degree sharings of `k⁻¹` and
 `k⁻¹x`. The verification theorem proves the standard ECDSA point identity.
-The conversion `r = F(k•G)` and low-`s` normalization are deliberately outside
-this algebraic milestone.
+The conversion `r = F(k•G)` and low-`s` normalization are handled separately in
+`Secp256k1Curve.lean`, `LowS.lean`, and `Secp256k1Verification.lean`.
 -/
 
 namespace OhmEcdsa

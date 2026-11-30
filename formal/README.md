@@ -191,6 +191,14 @@ Lake manifests are committed.
   - `ecdsa_verification_scalar_neg` / `ecdsa_verification_point_neg`: the
     negated signature scalar verifies against the negated nonce, whose explicit
     curve x-coordinate conversion is unchanged.
+- `OhmEcdsa/Secp256k1Verification.lean`
+  - `secp256k1EcdsaVerify`: actual ECDSA verification checks the converted
+    x-coordinate of the reconstructed explicit nonce point, plus nonzero key and
+    signature conditions.
+  - `secp256k1EcdsaVerify_of_signature` / `secp256k1EcdsaVerify_lowS`: correct
+    signatures verify, and low-`s` normalization preserves actual verification.
+  - `secp256k1ThresholdEcdsaVerify`: threshold online-share reconstruction
+    composes directly with explicit curve-coordinate ECDSA verification.
 
 ## Scope and non-claims
 
@@ -202,7 +210,9 @@ model now checks secp256k1's equation, conversion, low-`s` algebra, and exact
 base-point order. A scalar-linear additive equivalence identifies the exponent
 model with the **base-point subgroup**, whose natural `ZMod q` module supports
 exact Feldman/sign-share checks and ECDSA verification on actual curve points.
-Whole-curve cardinality, cofactor, and cyclicity remain unproved. Rust implementation
+The verification predicate includes the real affine x-coordinate conversion,
+low-`s` handling, and a threshold-share reconstruction wrapper. Whole-curve
+cardinality, cofactor, and cyclicity remain unproved. Rust implementation
 equivalence, transport, evidence, computational privacy/unforgeability,
 ROM/AGM/EC-GGM reductions, UC security, adaptive corruption, and the G1
 heuristic remain unformalized. The robustness theorems cover deterministic
@@ -212,7 +222,8 @@ bindings as explicit hypotheses; DLEQ completeness is checked, but extraction,
 zero knowledge, and Fiat–Shamir soundness are not. The record/restart model does
 not establish Rust storage atomicity, durability, or crash recovery.
 
-The planned non-curve roadmap and the explicit-curve/low-`s`/subgroup-linkage
-extensions are complete. Whole-curve cyclicity, computational reductions, and
-Rust↔Lean refinement remain separate, substantially larger efforts. External
+The planned non-curve roadmap and the explicit-curve/low-`s`/subgroup-linkage/
+actual-verification extensions are complete. Whole-curve cyclicity, computational
+reductions, and Rust↔Lean refinement remain separate, substantially larger
+efforts. External
 cryptographer review is still required.

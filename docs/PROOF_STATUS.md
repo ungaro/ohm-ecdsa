@@ -134,11 +134,12 @@ Tests corroborate behavior; they do not discharge proof obligations.
   canonical `Decode` implementations fuzzed for panic-freedom and
   canonical-input handling; see `fuzz/README.md`.
 - **Lean algebraic core** — `cd formal && lake build && lake env lean
-  Audit.lean`: 111 machine-checked theorems covering the complete C1 chain,
+  Audit.lean`: 115 machine-checked theorems covering the complete C1 chain,
   verified openings, robust triple continuation, refresh/re-sharing,
   single-use/restart policy, packed/KI signing, HD tweaks, ECDSA verification,
   DLEQ verification algebra, explicit secp256k1 affine points/conversion, low-`s`
-  normalization, exact base-point order, and exponent/subgroup linkage. This checks the
+  normalization, exact base-point order, exponent/subgroup linkage, and actual
+  x-coordinate ECDSA verification. This checks the
   mathematical model, not Rust implementation equivalence or computational
   reductions; see `formal/PROOF.md` for the theorem-by-theorem explanation and
   `formal/README.md` for build instructions.

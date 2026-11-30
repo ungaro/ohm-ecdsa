@@ -68,6 +68,10 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.lowS_zero
 #print axioms OhmEcdsa.ecdsa_verification_scalar_neg
 #print axioms OhmEcdsa.ecdsa_verification_point_neg
+#print axioms OhmEcdsa.secp256k1SubgroupConversion_neg
+#print axioms OhmEcdsa.secp256k1EcdsaVerify_of_signature
+#print axioms OhmEcdsa.secp256k1EcdsaVerify_lowS
+#print axioms OhmEcdsa.secp256k1ThresholdEcdsaVerify
 #print axioms OhmEcdsa.reconstruct_signShares
 #print axioms OhmEcdsa.reconstruct_signShares_at
 #print axioms OhmEcdsa.ecdsa_verification_scalar
