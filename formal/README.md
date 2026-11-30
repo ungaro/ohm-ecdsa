@@ -155,23 +155,42 @@ Lake manifests are committed.
     honest response `z = w + c·x`.
   - `dleqResidual_eq_zero_iff` / `dleq_batch_complete`: acceptance means zero
     residual, and every weighted aggregate accepts when all proofs do.
+- `OhmEcdsa/Secp256k1FieldPrimality.lean` and `OhmEcdsa/Secp256k1Curve.lean`
+  - `secp256k1FieldOrder_prime`: a kernel-checked Lucas chain proves the actual
+    base-field modulus prime.
+  - `secp256k1Curve`: the explicit affine curve `y² = x³ + 7` over `ZMod p`,
+    with a proved nonsingular group law and kernel-checked standard base-point
+    equation.
+  - `secp256k1XCoordinate_eq_iff`: before reduction mod `q`, equal x-coordinates
+    imply equality up to sign, with infinity handled separately.
+  - `secp256k1Conversion_neg`: ECDSA's `x.val mod q` conversion is invariant
+    under point negation. No exact two-to-one claim is made after reduction.
+- `OhmEcdsa/LowS.lean`
+  - `lowS_val_le` / `lowS_idempotent`: normalization chooses between `s` and
+    `-s`, produces canonical value at most `⌊q/2⌋`, and is idempotent.
+  - `ecdsa_verification_scalar_neg` / `ecdsa_verification_point_neg`: the
+    negated signature scalar verifies against the negated nonce, whose explicit
+    curve x-coordinate conversion is unchanged.
 
 ## Scope and non-claims
 
 This milestone proves algebraic properties over an abstract field and scalar
 module and instantiates the secp256k1 scalar field. Its `Secp256k1Point` is an
 exponent-form cyclic-group representative, not an elliptic-curve point type;
-it must not be used to claim discrete-log hardness. The conversion function
-`r = F(k•G)`, low-`s` normalization, and Rust implementation equivalence are
-not yet formalized. Neither are transport, evidence, computational
-privacy/unforgeability, ROM/AGM/EC-GGM reductions, UC security, adaptive
-corruption, or the G1 heuristic. The robustness theorems cover deterministic
+it must not be used to claim discrete-log hardness. A separate explicit affine
+curve model now checks secp256k1's equation, conversion, and low-`s` algebra, but
+does not yet prove the base point's order or identify the curve's group with the
+exponent-form representative used by the algebraic theorems. Rust implementation
+equivalence, transport, evidence, computational privacy/unforgeability,
+ROM/AGM/EC-GGM reductions, UC security, adaptive corruption, and the G1
+heuristic remain unformalized. The robustness theorems cover deterministic
 share filtering and quorum reconstruction, not network liveness, public
 evidence, or blame-token soundness. The triple theorem treats product-proof
 bindings as explicit hypotheses; DLEQ completeness is checked, but extraction,
 zero knowledge, and Fiat–Shamir soundness are not. The record/restart model does
 not establish Rust storage atomicity, durability, or crash recovery.
 
-The planned non-curve roadmap is complete. An explicit curve model,
-computational reductions, and Rust↔Lean refinement remain separate,
-substantially larger efforts. External cryptographer review is still required.
+The planned non-curve roadmap and the initial explicit-curve/low-`s` extension
+are complete. Group-order/cyclicity linkage, computational reductions, and
+Rust↔Lean refinement remain separate, substantially larger efforts. External
+cryptographer review is still required.

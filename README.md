@@ -470,7 +470,7 @@ out-of-band bundle exchange itself (ops, not code), key rotation
 * Security claims, proof obligations, and the game-based proof skeleton → SPEC §11 (esp. §11.4); the full proof write-up → `docs/proof/PROOF.md` (empirical probe of the one named heuristic: `analysis/g1_probe.sage`)
 * Threat model (in-scope security model, explicit non-claims, deployment trust assumptions) → `docs/THREATMODEL.md`
 * Proof status ledger (per-claim verbatim status labels, assumption bases, open items, how to verify) → `docs/PROOF_STATUS.md`
-* Machine-checked non-curve core (Lean 4/Mathlib: 81 theorems covering the C1 chain, robust openings/triples, refresh/re-sharing, single-use/restart policy, packed/KI signing, HD tweaks, and DLEQ verification algebra) → `formal/`; theorem guide → `formal/PROOF.md`
+* Machine-checked formal core (Lean 4/Mathlib: 94 theorems covering the C1 chain, robust openings/triples, refresh/re-sharing, single-use/restart policy, packed/KI signing, HD tweaks, DLEQ algebra, explicit secp256k1 affine points/conversion, and low-`s` normalization) → `formal/`; theorem guide → `formal/PROOF.md`
 * Claims-to-code-to-test traceability map (every security-relevant assertion → implementation → positive and negative/fault tests, GAPs marked) → `docs/TRACEABILITY.md`
 * Patent design-around analysis → SPEC §12
 * FTO briefing package (for patent counsel) → `docs/fto-briefing.md`

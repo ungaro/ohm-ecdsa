@@ -12,8 +12,9 @@ correctness, verified and robust openings, robust triples, committee
 maintenance, single-use/restart policy, packed/KI signing, HD tweaks, and DLEQ
 verification algebra.
 
-It is not yet a cryptographic security proof, a secp256k1 curve formalization,
-or a proof that the Rust implementation matches this model.
+An initial explicit secp256k1 affine-point/conversion and low-`s` extension is
+also checked. It is not a cryptographic security proof, a proof of the base
+point's order or group linkage, or a proof that Rust matches these models.
 
 ## 2. Model and trusted base
 
@@ -36,7 +37,12 @@ checks are kernel-decided. `Secp256k1Point` is an exponent-form representative
 of the same cyclic group, **not** a curve-coordinate type. It must never be
 used to claim discrete-log hardness.
 
-All 81 principal exported theorems are covered by `Audit.lean`. The audit
+`OhmEcdsa/Secp256k1Curve.lean` separately defines actual affine points on
+`y² = x³ + 7` over `ZMod p`, with both `p` and `q` proved prime. It does not yet
+prove that the base point has order `q` or connect that curve group to the
+exponent-form representative above.
+
+All 94 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -52,6 +58,8 @@ reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 | `OhmEcdsa/Triples.lean` | `product_degree_lt_card`, `degreeReduction_degree_lt`, `triple_factory_correct` | Local products lie on `pα·pβ`; the Lagrange-weighted re-sharings form a fresh degree-`(T−1)` sharing of `α·β` |
 | `OhmEcdsa/Refresh.lean` | `refresh_preserves_secret`, `reshare_correct`, `refresh_preserves_commitment`, `reshare_preserves_commitment` | Zero-constant refresh and old-share-bound re-sharing preserve `x` and `X` while producing fresh sharings of the required degree |
 | `OhmEcdsa/Secp256k1.lean` | `secp256k1_accepts_iff` | Feldman consistency instantiated at secp256k1's scalar field and cyclic-group algebra |
+| `OhmEcdsa/Secp256k1Curve.lean` | `secp256k1Generator_equation`, `secp256k1XCoordinate_eq_iff`, `secp256k1Conversion_neg` | Actual affine `y² = x³ + 7` points over proved-prime `ZMod p`; x-coordinate determines a point up to sign before mod-`q` reduction; conversion ignores negation |
+| `OhmEcdsa/LowS.lean` | `lowS_val_le`, `lowS_idempotent`, `ecdsa_verification_point_neg` | Canonical `s`/`-s` selection and ECDSA verification against the negated nonce point |
 | `OhmEcdsa/Sign.lean` | `reconstruct_signShares`, `accepts_signShare_iff`, `ecdsa_verification_scalar`, `ecdsa_verification_point` | Online shares interpolate to ECDSA; exactly the correct share passes against `A[s]`; standard ECDSA verification reconstructs the nonce |
 | `OhmEcdsa/Presign.lean` | `BeaverOpening.result_eq`, `nonce_eq_inverse`, `c1_correctness` | Beaver multiplication, nonce inversion, key binding, and their composition into the complete C1 equation |
 | `OhmEcdsa/Tweak.lean` | `tweakedZ_eval_zero`, `additive_tweak_sign_correct` | The local update `z′ = z + τu` signs correctly under the child key `x + τ` |
@@ -110,8 +118,9 @@ The companion `accepts_signShare_iff` proves the online F6 equation: against
 
 ## 5. Assurance boundaries by paper claim
 
-- **C1 correctness:** the algebraic invariant chain I1–I4 is checked. The
-  conversion `r = F(k•G)`, low-`s` normalization, and Rust conformance are not.
+- **C1 correctness:** the algebraic invariant chain I1–I4 is checked. Explicit
+  conversion and low-`s` algebra are also checked separately. Base-point order,
+  linkage between the two group models, and Rust conformance are not.
 - **C3 attribution:** unique scalar acceptance is checked by `accepts_iff` and
   `accepts_signShare_iff`. Sender authentication, transcript evidence, and the
   computational framing-freeness argument are not modeled.
@@ -249,8 +258,10 @@ challenge security, and invalid-batch soundness remain out of scope.
 
 ## 7. Status after the non-curve roadmap
 
-The planned non-curve roadmap is complete. Further formalization would be a new
-scope: an explicit elliptic-curve/conversion-function model, computational
-ROM/AGM/EC-GGM reductions, or a verified Rust↔Lean refinement. None is needed
-to understand what the current 81 theorems do—and do not—establish. External
-review remains necessary, particularly for the computational proof and G1.
+The planned non-curve roadmap is complete, as is the initial explicit-curve,
+conversion, and low-`s` extension. Further formalization would be a new scope:
+base-point order and cyclicity, linkage between explicit points and the
+exponent-form model, computational ROM/AGM/EC-GGM reductions, or a verified
+Rust↔Lean refinement. The current 94 theorems make those boundaries precise.
+External review remains necessary, particularly for the computational proof
+and G1.
