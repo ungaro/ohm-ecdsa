@@ -471,7 +471,7 @@ out-of-band bundle exchange itself (ops, not code), key rotation
 * Threat model (in-scope security model, explicit non-claims, deployment trust assumptions) → `docs/THREATMODEL.md`
 * Proof status ledger (per-claim verbatim status labels, assumption bases, open items, how to verify) → `docs/PROOF_STATUS.md`
 * Machine-checked formal core (Lean 4/Mathlib: 117 theorems covering the C1 chain, robust openings/triples, refresh/re-sharing, single-use/restart policy, packed/KI signing, HD tweaks, DLEQ algebra, explicit secp256k1 affine points/conversion, low-`s` normalization, exact base-point order, scalar-linear exponent/subgroup linkage, and actual x-coordinate ECDSA verification) → `formal/`; theorem guide → `formal/PROOF.md`
-* Rust→Lean extraction track (hax/Aeneas scenarios, checked `sign_share` and `lagrange_coeffs_at` refinement theorems, explicit `k256` trusted boundary) → `hax.toml`, `proofs/`, guide → `formal/RUST_REFINEMENT.md`
+* Rust→Lean extraction track (hax/Aeneas scenarios, checked `sign_share`, `lagrange_coeffs_at`, `interpolate_at`, and `sign::combine` refinement theorems, explicit scalar/point and opaque-VSS trusted boundaries) → `hax.toml`, `proofs/`, guide → `formal/RUST_REFINEMENT.md`
 * Claims-to-code-to-test traceability map (every security-relevant assertion → implementation → positive and negative/fault tests, GAPs marked) → `docs/TRACEABILITY.md`
 * Patent design-around analysis → SPEC §12
 * FTO briefing package (for patent counsel) → `docs/fto-briefing.md`

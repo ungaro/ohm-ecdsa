@@ -709,8 +709,176 @@ theorem lagrange_coeffs_at_panics_of_not_nodup
     core.iter.adapters.enumerate.Enumerate.new, hloop, initIter, initOut,
     Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
 
+/-- Weighted sum over the zipped coefficient and share lists. -/
+def zipWeightedSum : List k256.arithmetic.scalar.Scalar →
+    List k256.arithmetic.scalar.Scalar → k256.arithmetic.scalar.Scalar
+  | [], _ => 0
+  | _ :: _, [] => 0
+  | l :: ls, s :: ss => l * s + zipWeightedSum ls ss
+
+/-- Invariant for interpolation: the current accumulator plus the remaining
+weighted sum is the original target. -/
+def interpolationLoopInvariant (target : k256.arithmetic.scalar.Scalar)
+    (state : (core.iter.adapters.zip.Zip (core.slice.iter.Iter
+      k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+      k256.arithmetic.scalar.Scalar)) × k256.arithmetic.scalar.Scalar) : Prop :=
+  state.2 + zipWeightedSum state.1.it1.val state.1.it2.val = target
+
+/-- The extracted zip loop adds exactly the remaining coefficient/share
+products to its accumulator. Unequal lengths follow Rust zip's shortest-input
+termination rule. -/
+theorem interpolation_loop_spec
+    (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+      k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+      k256.arithmetic.scalar.Scalar)) (acc : k256.arithmetic.scalar.Scalar) :
+    primitives.shamir.interpolate_at_loop iter acc ⦃ result =>
+      result = acc + zipWeightedSum iter.it1.val iter.it2.val ⦄ := by
+  unfold primitives.shamir.interpolate_at_loop
+  refine loop.spec_decr_nat (fun s => s.1.it1.val.length)
+    (interpolationLoopInvariant (acc + zipWeightedSum iter.it1.val iter.it2.val))
+    (fun result => result = acc + zipWeightedSum iter.it1.val iter.it2.val)
+    (fun state => primitives.shamir.interpolate_at_loop.body state.1 state.2)
+    (iter, acc) ?_ (by simp [interpolationLoopInvariant])
+  intro state hstate
+  rcases state with ⟨z, a⟩
+  simp only [core.slice.iter.Iter, rust_primitives.sequence.Seq] at *
+  cases ha : z.it1.val with
+  | nil =>
+    have hlen : Slice.len z.it1 = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [ha]
+    have hbody : primitives.shamir.interpolate_at_loop.body z a = ok (done a) := by
+      simp [primitives.shamir.interpolate_at_loop.body,
+        core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, hlen]
+    rw [hbody]
+    simpa [interpolationLoopInvariant, zipWeightedSum, ha] using hstate
+  | cons l ls =>
+    have hlen1 : Slice.len z.it1 ≠ 0#usize := by
+      intro hzero
+      have hv := congrArg UScalar.val hzero
+      simp [ha] at hv
+    have hls : ls.length ≤ Usize.max := by
+      have h := z.it1.property
+      simp [ha] at h
+      omega
+    let tail1 : Slice k256.arithmetic.scalar.Scalar := Slice.from ls hls
+    cases hb : z.it2.val with
+    | nil =>
+      have hlen2 : Slice.len z.it2 = 0#usize := by
+        apply UScalar.eq_of_val_eq
+        simp [hb]
+      have hbody : primitives.shamir.interpolate_at_loop.body z a = ok (done a) := by
+        with_unfolding_all simp [primitives.shamir.interpolate_at_loop.body,
+          core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          hlen1, hlen2, ha, hb, Aeneas.Std.bind, RustM.ok,
+          Aeneas.Data.Coinductive.itree_ret_bind]
+      rw [hbody]
+      simpa [interpolationLoopInvariant, zipWeightedSum, ha, hb] using hstate
+    | cons s ss =>
+      have hlen2 : Slice.len z.it2 ≠ 0#usize := by
+        intro hzero
+        have hv := congrArg UScalar.val hzero
+        simp [hb] at hv
+      have hss : ss.length ≤ Usize.max := by
+        have h := z.it2.property
+        simp [hb] at h
+        omega
+      let tail2 : Slice k256.arithmetic.scalar.Scalar := Slice.from ss hss
+      have hbody : primitives.shamir.interpolate_at_loop.body z a =
+          ok (cont ({ it1 := tail1, it2 := tail2 }, a + l * s)) := by
+        with_unfolding_all simp [primitives.shamir.interpolate_at_loop.body,
+          core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul,
+          k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign,
+          hlen1, hlen2, ha, hb, tail1, tail2, Aeneas.Std.bind, RustM.ok,
+          Aeneas.Data.Coinductive.itree_ret_bind]
+      rw [hbody]
+      simp_all [interpolationLoopInvariant, zipWeightedSum, tail1, tail2, add_assoc]
+
+/-- Mathematical specification of interpolation at `x`. -/
+def interpolationSpec (x : k256.arithmetic.scalar.Scalar)
+    (parties : List Std.Usize) (shares : List k256.arithmetic.scalar.Scalar) :
+    k256.arithmetic.scalar.Scalar :=
+  zipWeightedSum (coefficientVector x parties) shares
+
+/-- For distinct parties and equally long party/share slices, extracted
+`interpolate_at` returns the explicit weighted sum. -/
+theorem interpolate_at_correct (x : k256.arithmetic.scalar.Scalar)
+    (parties : Slice Std.Usize) (shares : Slice k256.arithmetic.scalar.Scalar)
+    (hlen : parties.val.length = shares.val.length) (huniq : parties.val.Nodup) :
+    primitives.shamir.interpolate_at x parties shares =
+      ok (interpolationSpec x parties.val shares.val) := by
+  have hlenEq : Slice.len parties = Slice.len shares := by
+    apply UScalar.eq_of_val_eq
+    simpa using hlen
+  let lambdas : alloc.vec.Vec k256.arithmetic.scalar.Scalar :=
+    Slice.from (coefficientVector x parties.val)
+      (by rw [coefficientVector_length]; exact parties.property)
+  have hlambdas : primitives.shamir.lagrange_coeffs_at x parties = ok lambdas := by
+    simpa [lambdas] using lagrange_coeffs_at_correct x parties huniq
+  let initIter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+      k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+      k256.arithmetic.scalar.Scalar) := { it1 := lambdas, it2 := shares }
+  have hspec := interpolation_loop_spec initIter 0
+  obtain ⟨result, hloop, hresult⟩ :=
+    Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hspec)
+  have hresult' : result = interpolationSpec x parties.val shares.val := by
+    simpa [initIter, lambdas, interpolationSpec] using hresult
+  subst result
+  with_unfolding_all simp [primitives.shamir.interpolate_at,
+    core.slice.Slice.len, rust_primitives.slice.slice_length, hlenEq, hlambdas,
+    k256.arithmetic.scalar.Scalar.ZERO,
+    alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+    rust_primitives.sequence.seq_to_slice,
+    core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice,
+    core.iter.traits.iterator.Iterator.zip.default,
+    core.iter.adapters.zip.Zip.new,
+    core.iter.traits.collect.IntoIterator.Blanket.into_iter,
+    hloop, initIter, Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+  simp [lambdas, interpolationSpec]
+
+/-- The extracted length assertion fails before coefficient generation when the
+party and share slices have different lengths. -/
+theorem interpolate_at_panics_of_length_ne
+    (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
+    (shares : Slice k256.arithmetic.scalar.Scalar)
+    (hlen : parties.val.length ≠ shares.val.length) :
+    primitives.shamir.interpolate_at x parties shares = fail Error.panic := by
+  have hlenNe : Slice.len parties ≠ Slice.len shares := by
+    intro heq
+    apply hlen
+    have hv := congrArg UScalar.val heq
+    simpa using hv
+  with_unfolding_all simp [primitives.shamir.interpolate_at,
+    core.slice.Slice.len, rust_primitives.slice.slice_length, hlenNe, massert,
+    Aeneas.Std.bind, RustM.ok, RustM.fail, Aeneas.Data.Coinductive.itree_ret_bind]
+  congr 1
+  funext o
+  exact o.elim
+
+/-- The zero-point wrapper is exactly interpolation at scalar zero. -/
+theorem interpolate_at_zero_correct
+    (parties : Slice Std.Usize) (shares : Slice k256.arithmetic.scalar.Scalar)
+    (hlen : parties.val.length = shares.val.length) (huniq : parties.val.Nodup) :
+    primitives.shamir.interpolate_at_zero parties shares =
+      ok (interpolationSpec 0 parties.val shares.val) := by
+  with_unfolding_all simp [primitives.shamir.interpolate_at_zero,
+    k256.arithmetic.scalar.Scalar.ZERO,
+    interpolate_at_correct 0 parties shares hlen huniq,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
 #print axioms lagrange_coeffs_at_correct
 #print axioms outer_body_zero_denominator_panics
 #print axioms lagrange_coeffs_at_panics_of_not_nodup
+#print axioms interpolation_loop_spec
+#print axioms interpolate_at_correct
+#print axioms interpolate_at_panics_of_length_ne
+#print axioms interpolate_at_zero_correct
 
 end ohm_ecdsa

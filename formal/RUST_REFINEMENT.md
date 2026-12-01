@@ -7,12 +7,12 @@ currently a claim of full Rust implementation equivalence.
 
 `hax.toml` pins two narrow scenarios:
 
-- `sign-share`: `ohm_ecdsa::protocol::sign::sign_share`, whose target is the
-  existing Lean `signShare` equation `m·u + r·z`.
-- `shamir-lagrange`:
-  `ohm_ecdsa::primitives::shamir::lagrange_coeffs_at`, whose target is the
-  explicit nested-product `lagrangeCoefficient` and
-  `reconstruct_eq_explicit_sum` in `OhmEcdsa/Shamir.lean`.
+- `sign-share`: extracts `sign_share` and `sign::combine`, including verified
+  share filtering, quorum checks, truncation, and Shamir interpolation. The VSS
+  helper module is opaque in this scenario and has explicit mathematical
+  contracts, described below.
+- `shamir-lagrange`: extracts `lagrange_coeffs_at`, `interpolate_at`, and
+  `interpolate_at_zero`, targeting explicit finite products and weighted sums.
 
 With hax 0.5.0 installed, regenerate both Lean packages with:
 
@@ -25,11 +25,6 @@ with `lake exe cache get` followed by `lake build` in the generated package.
 Local tool installations and caches belong under the gitignored `.tools/`.
 
 ## Current checked results
-
-The `sign-share` package proves `ohm_ecdsa.sign_share_correct`: the extracted
-Rust function returns the original party index and exactly
-`signShareSpec m r u z = m·u + r·z`. The proof is in
-`proofs/sign-share/lean/SignShare/Verification/ProofObligations.lean`.
 
 The `shamir-lagrange` package proves:
 
@@ -44,21 +39,40 @@ The `shamir-lagrange` package proves:
 - `outer_loop_panics_of_repeated`: the outer loop advances through earlier
   distinct parties and propagates the panic from the first repeated party;
 - `lagrange_coeffs_at_panics_of_not_nodup`: every duplicate-party input returns
-  `Error.panic` at the top level.
+  `Error.panic` at the top level;
+- `interpolation_loop_spec`: the extracted zip loop computes the weighted sum,
+  including shortest-input termination for unequal lists;
+- `interpolate_at_correct` and `interpolate_at_zero_correct`: for distinct
+  parties and equally long party/share slices, interpolation returns exactly
+  `interpolationSpec`;
+- `interpolate_at_panics_of_length_ne`: the extracted length assertion returns
+  `Error.panic` before coefficient generation on unequal slice lengths.
 
-These results are in
-`proofs/shamir-lagrange/lean/ShamirLagrange/Verification/ProofObligations.lean`.
-The list-indexed `lagrangeCoefficient` mirrors the explicit finite-product
-specification in the main `OhmEcdsa/Shamir.lean` development. The generated
-package has a separate Lean toolchain and does not import that package, so no
-direct cross-package equality theorem is claimed.
+The `sign-share` package proves `ohm_ecdsa.sign_share_correct`: extracted
+`sign_share` preserves the party index and returns exactly
+`signShareSpec m r u z = m·u + r·z`. It also proves:
 
-Both external models identify scalars with `ZMod q`; Shamir also models integer
-conversion, subtraction, inversion, and `CtOption` mathematically. These are
-proofs about extracted Rust control flow **relative to the k256 contract**, not
-verification of k256 itself. The checked `sign_share`,
-`lagrange_coeffs_at_correct`, and `lagrange_coeffs_at_panics_of_not_nodup`
-theorems report only `propext`, `Classical.choice`, and `Quot.sound` from
+- `combine_verified_loop_spec`: the filtering loop computes exactly the valid
+  parties, valid scalar shares, and blamed parties in input order;
+- `combine_verified_aborts_of_invalid`: any invalid share produces a
+  `Phase.Sign` identifiable abort with exactly the invalid parties blamed;
+- `combine_verified_not_enough`: an all-valid input shorter than the quorum
+  returns `NotEnoughShares`;
+- `combine_verified_success`: an all-valid, sufficiently large quorum with
+  distinct selected party IDs returns the specified weighted interpolation;
+- `combine_success`, `combine_aborts_of_invalid`, and `combine_not_enough`: the
+  same three branches for the public `sign::combine` wrapper at point zero,
+  under the explicit signing commitment `m·A[u] + r·A[z]`.
+
+The proofs are in the packages' respective
+`Verification/ProofObligations.lean` files. Their list-indexed specifications
+mirror the main `OhmEcdsa/Shamir.lean` development. The generated packages use
+separate builds and do not import that package, so no direct cross-package
+equality theorem is claimed. The signing package contains its own checked copy
+of the required Shamir results rather than relying on an unverified linkage.
+
+The checked principal theorems report only `propext`, `Classical.choice`
+(displayed as `choice` in the signing package), and `Quot.sound` from
 `#print axioms`.
 
 ## Trusted boundary
@@ -68,19 +82,27 @@ not prove those models faithful to Rust or machine code by itself. The following
 must remain explicit in any resulting theorem:
 
 - hax/Charon/Aeneas translation and their models of Rust core/std;
-- `k256` scalar and curve operations, until those external primitives are
-  separately verified;
-- panic freedom beyond the proved `lagrange_coeffs_at` nodup success and
-  duplicate-input failure cases; other functions and failure sources need
-  separate proofs;
+- the `ZMod q` models of k256 scalar conversion, arithmetic, inversion,
+  equality, and `CtOption`;
+- the signing package's exponent-form model of the prime-order point group;
+  this is not a verification of k256's affine/projective representation or
+  curve implementation;
+- the signing scenario's opaque VSS contracts: `verify_share` is exponent
+  equality against `EvalCom`, `scale` maps scalar multiplication over all
+  coefficients, and `add` performs componentwise addition with zero-padding.
+  These contracts specify the VSS helper behavior but do not verify the Rust
+  bodies of those helpers;
+- the ASCII model of the static abort-detail string conversion;
+- panic freedom beyond the proved cases; other functions and failure sources
+  need separate proofs;
 - randomness, erasure, side-channel resistance, and persistent/network behavior,
   which are outside these functional formulas.
 
-The checked goals are deliberately narrow: extracted `sign_share` returns a
-share whose scalar is `signShare m r u z`, and extracted `lagrange_coeffs_at`
-returns the explicit finite-product coefficients for distinct parties or panics
-for every duplicate-party input. Together the two Shamir theorems cover both
-cases of the party-list uniqueness split, within the external primitive model.
+The checked goals remain deliberately narrow. For `lagrange_coeffs_at`, the two
+top-level theorems cover both sides of the party-list uniqueness split within
+the external model. For `combine`, the theorems cover valid quorum success,
+identifiable abort, and insufficient all-valid inputs, subject to their stated
+validity and nodup preconditions and the opaque VSS contracts.
 
-No full-crate, `k256`-internal, node-transport, or compiled-code equivalence is
-claimed by this spike.
+No full-crate, full-VSS-body, `k256`-internal, node-transport, or compiled-code
+equivalence is claimed by this track.

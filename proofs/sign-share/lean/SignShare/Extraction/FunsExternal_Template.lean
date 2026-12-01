@@ -28,3 +28,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 2048
 open ohm_ecdsa
 
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::verify_share]:
+    Source: 'src/primitives/vss.rs', lines 48:4-50:5
+    Visibility: public -/
+axiom primitives.vss.FeldmanCommitment.verify_share
+  :
+  primitives.vss.FeldmanCommitment → Std.Usize →
+    k256.arithmetic.scalar.Scalar → RustM Bool
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add]:
+    Source: 'src/primitives/vss.rs', lines 56:4-67:5
+    Visibility: public -/
+axiom primitives.vss.FeldmanCommitment.add
+  :
+  primitives.vss.FeldmanCommitment → primitives.vss.FeldmanCommitment →
+    RustM primitives.vss.FeldmanCommitment
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::scale]:
+    Source: 'src/primitives/vss.rs', lines 70:4-74:5
+    Visibility: public -/
+axiom primitives.vss.FeldmanCommitment.scale
+  :
+  primitives.vss.FeldmanCommitment → k256.arithmetic.scalar.Scalar → RustM
+    primitives.vss.FeldmanCommitment
+

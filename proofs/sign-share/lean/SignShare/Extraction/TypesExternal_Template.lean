@@ -26,3 +26,8 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
+/-- [ohm_ecdsa::primitives::vss::FeldmanCommitment]
+    Source: 'src/primitives/vss.rs', lines 14:0-16:1
+    Visibility: public -/
+axiom primitives.vss.FeldmanCommitment : Type
+

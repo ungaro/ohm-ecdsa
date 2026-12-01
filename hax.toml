@@ -4,9 +4,17 @@
 [scenario.sign-share]
 package = "ohm-ecdsa"
 backend = "lean"
-include = ["ohm_ecdsa::protocol::sign::sign_share"]
+include = [
+  "ohm_ecdsa::protocol::sign::sign_share",
+  "ohm_ecdsa::protocol::sign::combine",
+]
+opaque = ["ohm_ecdsa::primitives::vss"]
 
 [scenario.shamir-lagrange]
 package = "ohm-ecdsa"
 backend = "lean"
-include = ["ohm_ecdsa::primitives::shamir::lagrange_coeffs_at"]
+include = [
+  "ohm_ecdsa::primitives::shamir::lagrange_coeffs_at",
+  "ohm_ecdsa::primitives::shamir::interpolate_at",
+  "ohm_ecdsa::primitives::shamir::interpolate_at_zero",
+]

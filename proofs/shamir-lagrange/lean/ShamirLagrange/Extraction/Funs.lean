@@ -160,4 +160,84 @@ def primitives.shamir.lagrange_coeffs_at
       Std.Usize) i1
   primitives.shamir.lagrange_coeffs_at_loop0 iter x parties out
 
+/-- [ohm_ecdsa::primitives::shamir::interpolate_at]: loop body 0:
+    Source: 'src/primitives/shamir.rs', lines 137:4-139:5
+    Visibility: public -/
+@[rust_loop_body]
+def primitives.shamir.interpolate_at_loop.body
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar)) (acc : k256.arithmetic.scalar.Scalar) :
+  RustM (ControlFlow ((core.iter.adapters.zip.Zip (core.slice.iter.Iter
+    k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+    k256.arithmetic.scalar.Scalar)) × k256.arithmetic.scalar.Scalar)
+    k256.arithmetic.scalar.Scalar)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar) iter
+  match o with
+  | core.option.Option.None => ok (done acc)
+  | core.option.Option.Some p =>
+    let (l, s) := p
+    let s1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul l s
+    let acc1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+        acc s1
+    ok (cont (iter1, acc1))
+
+/-- [ohm_ecdsa::primitives::shamir::interpolate_at]: loop 0:
+    Source: 'src/primitives/shamir.rs', lines 137:4-139:5
+    Visibility: public -/
+@[rust_loop]
+def primitives.shamir.interpolate_at_loop
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar)) (acc : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  loop
+    (fun (iter1, acc1) => primitives.shamir.interpolate_at_loop.body iter1
+      acc1)
+    (iter, acc)
+
+/-- [ohm_ecdsa::primitives::shamir::interpolate_at]:
+    Source: 'src/primitives/shamir.rs', lines 133:0-141:1
+    Visibility: public -/
+def primitives.shamir.interpolate_at
+  (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
+  (shares : Slice k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  let left_val ← core.slice.Slice.len parties
+  let right_val ← core.slice.Slice.len shares
+  massert (left_val = right_val)
+  let lambdas ← primitives.shamir.lagrange_coeffs_at x parties
+  let acc ← k256.arithmetic.scalar.Scalar.ZERO
+  let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref lambdas
+  let i ← core.slice.Slice.iter s
+  let i1 ← core.slice.Slice.iter shares
+  let iter ←
+    core.iter.traits.iterator.Iterator.zip.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.iter.traits.collect.IntoIterator.Blanket
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)) i i1
+  primitives.shamir.interpolate_at_loop iter acc
+
+/-- [ohm_ecdsa::primitives::shamir::interpolate_at_zero]:
+    Source: 'src/primitives/shamir.rs', lines 128:0-130:1
+    Visibility: public -/
+def primitives.shamir.interpolate_at_zero
+  (parties : Slice Std.Usize) (shares : Slice k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  let s ← k256.arithmetic.scalar.Scalar.ZERO
+  primitives.shamir.interpolate_at s parties shares
+
 end ohm_ecdsa

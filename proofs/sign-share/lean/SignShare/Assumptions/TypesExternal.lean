@@ -6,6 +6,8 @@ module
 public import Aeneas
 public import CoreModels
 public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.Field.ZMod
+public import SignShare.Assumptions.Secp256k1Primality
 @[expose] public section
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
@@ -33,9 +35,27 @@ def k256.arithmetic.scalar.modulus : ℕ :=
 it does not verify k256's implementation. -/
 abbrev k256.arithmetic.scalar.Scalar := ZMod k256.arithmetic.scalar.modulus
 
-/-- Inert representation for point fields unused by the `sign_share` theorem. -/
-abbrev k256.arithmetic.projective.ProjectivePoint := Unit
+/-- The scalar modulus is prime by the kernel-checked Lucas certificate. -/
+theorem k256.arithmetic.scalar.modulus_prime : Nat.Prime k256.arithmetic.scalar.modulus :=
+  OhmEcdsa.secp256k1Prime_fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
 
-/-- Inert representation for point fields unused by the `sign_share` theorem. -/
+instance : Fact (Nat.Prime k256.arithmetic.scalar.modulus) :=
+  ⟨k256.arithmetic.scalar.modulus_prime⟩
+
+/-- Exponent-form model of the prime-order secp256k1 point group. Addition is
+field addition and scalar multiplication is field multiplication. -/
+abbrev k256.arithmetic.projective.ProjectivePoint := ZMod k256.arithmetic.scalar.modulus
+
+/-- Affine coordinates are irrelevant to the checked signing functions. -/
 abbrev k256.arithmetic.affine.AffinePoint := Unit
+
+/-- The ECDSA error payload is irrelevant to the checked signing functions. -/
+abbrev signature.error.Error := Unit
+
+/-- `subtle::CtOption<T>` is mathematically an option. -/
+abbrev subtle.core.option.Option.CtOption (T : Type _) := core.option.Option T
+
+/-- A Feldman commitment is a vector of exponent-form curve points. -/
+structure ohm_ecdsa.primitives.vss.FeldmanCommitment where
+  points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint
 

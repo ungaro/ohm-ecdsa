@@ -144,12 +144,14 @@ Tests corroborate behavior; they do not discharge proof obligations.
   reductions; see `formal/PROOF.md` for the theorem-by-theorem explanation and
   `formal/README.md` for build instructions.
 - **Rust→Lean extraction track** — `hax.toml` + `proofs/`: extracted
-  `sign_share` is proved equal to `m·u + r·z`, and extracted
-  `lagrange_coeffs_at` is proved to return the explicit finite-product
-  coefficient vector for distinct parties, and every duplicate-party input is
-  proved to panic at the top level. These use explicit `ZMod q` models of k256
-  scalar operations.
-  This is not full implementation or k256-internal equivalence; see
+  `sign_share` is proved equal to `m·u + r·z`; `lagrange_coeffs_at` returns the
+  explicit finite-product coefficients for distinct parties and panics for every
+  duplicate-party input; `interpolate_at` returns the explicit weighted sum for
+  equal-length, distinct-party inputs and panics on unequal lengths; and
+  `sign::combine` has proved success, identifiable-abort, and
+  insufficient-quorum branches. These use explicit `ZMod q` scalar and
+  exponent-form point models plus documented opaque VSS contracts. This is not
+  full implementation, VSS-body, or k256-internal equivalence; see
   `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity

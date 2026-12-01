@@ -30,6 +30,10 @@ open ohm_ecdsa
 def k256.arithmetic.scalar.Scalar.ONE : RustM k256.arithmetic.scalar.Scalar :=
   ok 1
 
+/-- The additive identity of a k256 scalar. -/
+def k256.arithmetic.scalar.Scalar.ZERO : RustM k256.arithmetic.scalar.Scalar :=
+  ok 0
+
 /-- Lossless integer-to-scalar conversion. -/
 def k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from
     (x : Std.U64) : RustM k256.arithmetic.scalar.Scalar :=
@@ -49,6 +53,11 @@ def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignScalar.mul_assign
 def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
     (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar :=
   ok (x * y)
+
+/-- k256 scalar addition and assignment in `ZMod q`. -/
+def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+    (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar :=
+  ok (x + y)
 
 /-- Mathematical inversion: zero has no inverse; every nonzero field element
 returns its unique multiplicative inverse. -/

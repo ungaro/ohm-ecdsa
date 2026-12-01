@@ -25,11 +25,49 @@ set_option maxRecDepth 2048
 
 namespace ohm_ecdsa
 
-/-- [ohm_ecdsa::primitives::vss::FeldmanCommitment]
-    Source: 'src/primitives/vss.rs', lines 14:0-16:1
+/-- [ohm_ecdsa::error::Phase]
+    Source: 'src/error.rs', lines 7:0-14:1
     Visibility: public -/
-structure primitives.vss.FeldmanCommitment where
-  points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint
+@[discriminant isize]
+inductive error.Phase where
+| KeyGen : error.Phase
+| Triples : error.Phase
+| Presign : error.Phase
+| Sign : error.Phase
+| Refresh : error.Phase
+
+/-- [ohm_ecdsa::error::IdentifiableAbort]
+    Source: 'src/error.rs', lines 32:0-36:1
+    Visibility: public -/
+structure error.IdentifiableAbort where
+  phase : error.Phase
+  blamed : alloc.vec.Vec Std.Usize
+  detail : alloc.string.String
+
+/-- [ohm_ecdsa::error::Error]
+    Source: 'src/error.rs', lines 39:0-75:1
+    Visibility: public -/
+@[discriminant isize]
+inductive error.Error where
+| InvalidParams : Str → error.Error
+| RevealMismatch : Std.Usize → error.Error
+| InvalidShare : Std.Usize → Std.Usize → error.Error
+| InvalidProductProof : Std.Usize → error.Error
+| InvalidOpening : Std.Usize → error.Error
+| InvalidNoncePoint : Std.Usize → error.Error
+| InvalidSigShare : Std.Usize → error.Error
+| ZeroValue : alloc.string.String → error.Error
+| NotEnoughShares : Std.Usize → Std.Usize → error.Error
+| Abort : error.IdentifiableAbort → error.Error
+| PresigStore : Str → error.Error
+| Ecdsa : signature.error.Error → error.Error
+
+/-- [ohm_ecdsa::Params]
+    Source: 'src/lib.rs', lines 50:0-53:1
+    Visibility: public -/
+structure Params where
+  n : Std.Usize
+  t : Std.Usize
 
 /-- [ohm_ecdsa::protocol::presign::Presignature]
     Source: 'src/protocol/presign.rs', lines 56:0-67:1

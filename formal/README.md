@@ -7,7 +7,7 @@ model.
 
 See [`formal/PROOF.md`](./PROOF.md) for the theorem-by-theorem explanation,
 assurance boundaries, and the roadmap for further non-curve formalization.
-The hax/Aeneas Rust-extraction spike and its explicit trusted boundary are in
+The hax/Aeneas Rust-extraction track and its explicit trusted boundary are in
 [`formal/RUST_REFINEMENT.md`](./RUST_REFINEMENT.md).
 
 The toolchain is pinned to Lean **4.36.0** and Mathlib **v4.36.0**;
