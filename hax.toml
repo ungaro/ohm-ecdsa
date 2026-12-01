@@ -7,6 +7,8 @@ backend = "lean"
 include = [
   "ohm_ecdsa::protocol::sign::sign_share",
   "ohm_ecdsa::protocol::sign::combine",
+  "ohm_ecdsa::primitives::open::open",
+  "ohm_ecdsa::primitives::open::open_robust",
 ]
 
 [scenario.shamir-lagrange]

@@ -1313,6 +1313,627 @@ theorem add_correct (self rhs : primitives.vss.FeldmanCommitment) :
     cases hpoints
     rfl
 
+/-- Extracted vector truncation returns the mathematical list prefix. -/
+theorem vec_truncate_spec {T : Type _} (v : alloc.vec.Vec T) (n : Std.Usize) :
+    alloc.vec.Vec.truncate v n = ok (Slice.from (v.val.take n.val) (by
+      have h := v.property
+      simp only [List.length_take]
+      omega)) := by
+  by_cases h : n.val < v.val.length
+  · have hn : n.val ≤ v.val.length := Nat.le_of_lt h
+    with_unfolding_all simp [alloc.vec.Vec.truncate, rust_primitives.sequence.seq_len,
+      rust_primitives.sequence.seq_drain, h, hn]
+  · have hn : v.val.length ≤ n.val := by omega
+    with_unfolding_all simp [alloc.vec.Vec.truncate, rust_primitives.sequence.seq_len,
+      h, List.take_of_length_le hn]
+
+/-- An opening entry passes the commitment check. -/
+def openingShareIsValid (com : primitives.vss.FeldmanCommitment)
+    (entry : Std.Usize × k256.arithmetic.scalar.Scalar) : Prop :=
+  entry.2 = commitmentEval com entry.1
+
+/-- Valid opening parties in BTreeMap iteration order. -/
+noncomputable def openingValidPartiesFrom (com : primitives.vss.FeldmanCommitment) :
+    List (Std.Usize × k256.arithmetic.scalar.Scalar) → List Std.Usize
+  | [] => []
+  | entry :: entries => if openingShareIsValid com entry then
+      entry.1 :: openingValidPartiesFrom com entries else openingValidPartiesFrom com entries
+
+/-- Valid opening scalar shares in BTreeMap iteration order. -/
+noncomputable def openingValidScalarsFrom (com : primitives.vss.FeldmanCommitment) :
+    List (Std.Usize × k256.arithmetic.scalar.Scalar) → List k256.arithmetic.scalar.Scalar
+  | [] => []
+  | entry :: entries => if openingShareIsValid com entry then
+      entry.2 :: openingValidScalarsFrom com entries else openingValidScalarsFrom com entries
+
+/-- Invalid opening parties in BTreeMap iteration order. -/
+noncomputable def openingBlamedPartiesFrom (com : primitives.vss.FeldmanCommitment) :
+    List (Std.Usize × k256.arithmetic.scalar.Scalar) → List Std.Usize
+  | [] => []
+  | entry :: entries => if openingShareIsValid com entry then openingBlamedPartiesFrom com entries
+    else entry.1 :: openingBlamedPartiesFrom com entries
+
+/-- Invariant for opening-entry filtering. -/
+def openLoopInvariant (com : primitives.vss.FeldmanCommitment)
+    (targetParties : List Std.Usize)
+    (targetScalars : List k256.arithmetic.scalar.Scalar) (targetBlamed : List Std.Usize)
+    (state : (alloc.collections.btree.map.Iter Std.Usize k256.arithmetic.scalar.Scalar) ×
+      (alloc.vec.Vec Std.Usize) × (alloc.vec.Vec k256.arithmetic.scalar.Scalar) ×
+      (alloc.vec.Vec Std.Usize)) : Prop :=
+  state.2.1.val.length + state.1.val.length ≤ Usize.max ∧
+  state.2.2.1.val.length + state.1.val.length ≤ Usize.max ∧
+  state.2.2.2.val.length + state.1.val.length ≤ Usize.max ∧
+  state.2.1.val ++ openingValidPartiesFrom com state.1.val = targetParties ∧
+  state.2.2.1.val ++ openingValidScalarsFrom com state.1.val = targetScalars ∧
+  state.2.2.2.val ++ openingBlamedPartiesFrom com state.1.val = targetBlamed
+
+/-- Extracted `open_at` filtering computes exactly valid parties, valid
+scalars, and blamed parties in map iteration order. -/
+theorem open_at_loop_spec
+    (iter : alloc.collections.btree.map.Iter Std.Usize k256.arithmetic.scalar.Scalar)
+    (com : primitives.vss.FeldmanCommitment)
+    (validParties : alloc.vec.Vec Std.Usize)
+    (validShares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+    (blamed : alloc.vec.Vec Std.Usize)
+    (hp : validParties.val.length + iter.val.length ≤ Usize.max)
+    (hs : validShares.val.length + iter.val.length ≤ Usize.max)
+    (hb : blamed.val.length + iter.val.length ≤ Usize.max) :
+    primitives.open.open_at_loop iter com validParties validShares blamed ⦃ result =>
+      result.1.val = validParties.val ++ openingValidPartiesFrom com iter.val ∧
+      result.2.1.val = validShares.val ++ openingValidScalarsFrom com iter.val ∧
+      result.2.2.val = blamed.val ++ openingBlamedPartiesFrom com iter.val ⦄ := by
+  unfold primitives.open.open_at_loop
+  refine loop.spec_decr_nat (fun s => s.1.val.length)
+    (openLoopInvariant com (validParties.val ++ openingValidPartiesFrom com iter.val)
+      (validShares.val ++ openingValidScalarsFrom com iter.val)
+      (blamed.val ++ openingBlamedPartiesFrom com iter.val))
+    (fun result => result.1.val = validParties.val ++ openingValidPartiesFrom com iter.val ∧
+      result.2.1.val = validShares.val ++ openingValidScalarsFrom com iter.val ∧
+      result.2.2.val = blamed.val ++ openingBlamedPartiesFrom com iter.val)
+    (fun state => primitives.open.open_at_loop.body com state.1 state.2.1 state.2.2.1 state.2.2.2)
+    (iter, validParties, validShares, blamed) ?_ ⟨hp, hs, hb, rfl, rfl, rfl⟩
+  intro state hstate
+  rcases state with ⟨remaining, vp, vs, b⟩
+  simp only [alloc.collections.btree.map.Iter, core.slice.iter.Iter,
+    rust_primitives.sequence.Seq] at *
+  simp only [openLoopInvariant] at hstate
+  rcases hstate with ⟨hvpBound, hvsBound, hbBound, hvpTarget, hvsTarget, hbTarget⟩
+  cases hlist : remaining.val with
+  | nil =>
+    have hlen : Slice.len remaining = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [hlist]
+    have hbody : primitives.open.open_at_loop.body com remaining vp vs b =
+        ok (done (vp, vs, b)) := by
+      simp [primitives.open.open_at_loop.body,
+        alloc.collections.btree.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV.next,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, hlen]
+    rw [hbody]
+    simp_all [openingValidPartiesFrom, openingValidScalarsFrom, openingBlamedPartiesFrom]
+  | cons entry entries =>
+    rcases entry with ⟨j, s⟩
+    have hlen : Slice.len remaining ≠ 0#usize := by
+      intro hzero
+      have hv := congrArg UScalar.val hzero
+      simp [hlist] at hv
+    have hentries : entries.length ≤ Usize.max := by
+      have h := remaining.property
+      simp [hlist] at h
+      omega
+    let tail : alloc.collections.btree.map.Iter Std.Usize k256.arithmetic.scalar.Scalar :=
+      Slice.from entries hentries
+    by_cases hvalid : openingShareIsValid com (j, s)
+    · have hvalid' : s = commitmentEval com j := hvalid
+      have hverify : primitives.vss.FeldmanCommitment.verify_share com j s = ok true := by
+        simp [verify_share_correct, hvalid']
+      have hvpLen : vp.val.length < Usize.max := by
+        have h := hvpBound
+        simp [hlist] at h
+        omega
+      have hvsLen : vs.val.length < Usize.max := by
+        have h := hvsBound
+        simp [hlist] at h
+        omega
+      have hvpExt : (vp.val ++ [j]).length ≤ Usize.max := by
+        have h := hvpBound
+        simp [hlist] at h
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      have hvsExt : (vs.val ++ [s]).length ≤ Usize.max := by
+        have h := hvsBound
+        simp [hlist] at h
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      let vp1 : alloc.vec.Vec Std.Usize := Slice.from (vp.val ++ [j]) hvpExt
+      let vs1 : alloc.vec.Vec k256.arithmetic.scalar.Scalar :=
+        Slice.from (vs.val ++ [s]) hvsExt
+      have hpushP : alloc.vec.Vec.push vp j = ok vp1 := by
+        with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+          hvpLen, vp1]
+      have hpushS : alloc.vec.Vec.push vs s = ok vs1 := by
+        with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+          hvsLen, vs1]
+      have hbody : primitives.open.open_at_loop.body com remaining vp vs b =
+          ok (cont (tail, vp1, vs1, b)) := by
+        with_unfolding_all simp [primitives.open.open_at_loop.body,
+          alloc.collections.btree.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          hverify, hlist, tail, hpushP, hpushS, Aeneas.Std.bind, RustM.ok,
+          Aeneas.Data.Coinductive.itree_ret_bind]
+      rw [hbody]
+      simp_all [openLoopInvariant, openingValidPartiesFrom, openingValidScalarsFrom,
+        openingBlamedPartiesFrom, tail, vp1, vs1, List.append_assoc] ; omega
+    · have hvalid' : s ≠ commitmentEval com j := hvalid
+      have hverify : primitives.vss.FeldmanCommitment.verify_share com j s = ok false := by
+        simp [verify_share_correct, hvalid']
+      have hbLen : b.val.length < Usize.max := by
+        have h := hbBound
+        simp [hlist] at h
+        omega
+      have hbExt : (b.val ++ [j]).length ≤ Usize.max := by
+        have h := hbBound
+        simp [hlist] at h
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      let b1 : alloc.vec.Vec Std.Usize := Slice.from (b.val ++ [j]) hbExt
+      have hpushB : alloc.vec.Vec.push b j = ok b1 := by
+        with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+          hbLen, b1]
+      have hbody : primitives.open.open_at_loop.body com remaining vp vs b =
+          ok (cont (tail, vp, vs, b1)) := by
+        with_unfolding_all simp [primitives.open.open_at_loop.body,
+          alloc.collections.btree.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          hverify, hlist, tail, hpushB, Aeneas.Std.bind, RustM.ok,
+          Aeneas.Data.Coinductive.itree_ret_bind]
+      rw [hbody]
+      simp_all [openLoopInvariant, openingValidPartiesFrom, openingValidScalarsFrom,
+        openingBlamedPartiesFrom, tail, b1, List.append_assoc] ; omega
+
+/-- The robust and fail-fast extracted filtering loops are definitionally equal. -/
+theorem open_robust_loop_eq_open_at_loop :
+    primitives.open.open_robust_loop = primitives.open.open_at_loop := rfl
+
+/-- Robust opening has the same exact filtering specification. -/
+theorem open_robust_loop_spec
+    (iter : alloc.collections.btree.map.Iter Std.Usize k256.arithmetic.scalar.Scalar)
+    (com : primitives.vss.FeldmanCommitment)
+    (validParties : alloc.vec.Vec Std.Usize)
+    (validShares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+    (blamed : alloc.vec.Vec Std.Usize)
+    (hp : validParties.val.length + iter.val.length ≤ Usize.max)
+    (hs : validShares.val.length + iter.val.length ≤ Usize.max)
+    (hb : blamed.val.length + iter.val.length ≤ Usize.max) :
+    primitives.open.open_robust_loop iter com validParties validShares blamed ⦃ result =>
+      result.1.val = validParties.val ++ openingValidPartiesFrom com iter.val ∧
+      result.2.1.val = validShares.val ++ openingValidScalarsFrom com iter.val ∧
+      result.2.2.val = blamed.val ++ openingBlamedPartiesFrom com iter.val ⦄ := by
+  rw [open_robust_loop_eq_open_at_loop]
+  exact open_at_loop_spec iter com validParties validShares blamed hp hs hb
+
+/-- Every opening entry is commitment-valid. -/
+def allOpeningSharesValid (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar)) : Prop :=
+  ∀ entry, entry ∈ entries → openingShareIsValid com entry
+
+/-- All-valid openings blame nobody. -/
+theorem openingBlamed_eq_nil_of_all_valid (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar))
+    (h : allOpeningSharesValid com entries) : openingBlamedPartiesFrom com entries = [] := by
+  induction entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    have he : openingShareIsValid com entry := h entry (by simp)
+    have hrest : allOpeningSharesValid com rest := by
+      intro x hx
+      apply h
+      simp [hx]
+    simp [openingBlamedPartiesFrom, he, ih hrest]
+
+/-- All-valid openings retain every party in iteration order. -/
+theorem openingValidParties_eq_map_of_all_valid (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar))
+    (h : allOpeningSharesValid com entries) :
+    openingValidPartiesFrom com entries = entries.map Prod.fst := by
+  induction entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    have he : openingShareIsValid com entry := h entry (by simp)
+    have hrest : allOpeningSharesValid com rest := by
+      intro x hx
+      apply h
+      simp [hx]
+    simp [openingValidPartiesFrom, he, ih hrest]
+
+/-- All-valid openings retain every scalar in iteration order. -/
+theorem openingValidScalars_eq_map_of_all_valid (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar))
+    (h : allOpeningSharesValid com entries) :
+    openingValidScalarsFrom com entries = entries.map Prod.snd := by
+  induction entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    have he : openingShareIsValid com entry := h entry (by simp)
+    have hrest : allOpeningSharesValid com rest := by
+      intro x hx
+      apply h
+      simp [hx]
+    simp [openingValidScalarsFrom, he, ih hrest]
+
+/-- Valid party and scalar filters always have equal lengths. -/
+theorem openingValid_lengths (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar)) :
+    (openingValidPartiesFrom com entries).length = (openingValidScalarsFrom com entries).length := by
+  induction entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    by_cases h : openingShareIsValid com entry
+    · simp [openingValidPartiesFrom, openingValidScalarsFrom, h, ih]
+    · simp [openingValidPartiesFrom, openingValidScalarsFrom, h, ih]
+
+/-- An invalid opening entry makes the blame list nonempty. -/
+theorem openingBlamed_ne_nil_of_invalid (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar))
+    (h : ∃ entry ∈ entries, ¬openingShareIsValid com entry) :
+    openingBlamedPartiesFrom com entries ≠ [] := by
+  induction entries with
+  | nil => rcases h with ⟨entry, hmem, hbad⟩; simp at hmem
+  | cons entry rest ih =>
+    by_cases hvalid : openingShareIsValid com entry
+    · have htail : ∃ x ∈ rest, ¬openingShareIsValid com x := by
+        rcases h with ⟨bad, hmem, hbad⟩
+        rcases List.mem_cons.mp hmem with heq | hmem'
+        · subst entry
+          contradiction
+        · exact ⟨bad, hmem', hbad⟩
+      simp [openingBlamedPartiesFrom, hvalid, ih htail]
+    · simp [openingBlamedPartiesFrom, hvalid]
+
+/-- Top-level exact output of fail-fast opening filtering. -/
+theorem open_at_filter_top (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global) :
+    ∃ (vp : alloc.vec.Vec Std.Usize) (vs : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+      (b : alloc.vec.Vec Std.Usize),
+      primitives.open.open_at_loop shares.entries com (Slice.new Std.Usize)
+        (Slice.new k256.arithmetic.scalar.Scalar) (Slice.new Std.Usize) = ok (vp, vs, b) ∧
+      vp.val = openingValidPartiesFrom com shares.entries.val ∧
+      vs.val = openingValidScalarsFrom com shares.entries.val ∧
+      b.val = openingBlamedPartiesFrom com shares.entries.val := by
+  have hspec := open_at_loop_spec shares.entries com (Slice.new Std.Usize)
+    (Slice.new k256.arithmetic.scalar.Scalar) (Slice.new Std.Usize)
+    (by simp) (by simp) (by simp)
+  obtain ⟨result, hloop, hresult⟩ :=
+    Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hspec)
+  rcases result with ⟨vp, vs, b⟩
+  refine ⟨vp, vs, b, hloop, ?_⟩
+  simpa using hresult
+
+/-- Fail-fast opening returns an identifiable abort naming exactly the invalid
+entries in map iteration order. -/
+theorem open_at_aborts_of_invalid
+    (point : k256.arithmetic.scalar.Scalar) (t : Std.Usize)
+    (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase)
+    (hinvalid : ∃ entry ∈ shares.entries.val, ¬openingShareIsValid com entry) :
+    ∃ (blamedVec : alloc.vec.Vec Std.Usize) (detail : alloc.string.String),
+      primitives.open.open_at point t com shares phase =
+        ok (core.result.Result.Err (error.Error.Abort
+          { phase, blamed := blamedVec, detail := detail })) ∧
+      blamedVec.val = openingBlamedPartiesFrom com shares.entries.val := by
+  obtain ⟨vp, vs, b, hloop, hvp, hvs, hb⟩ := open_at_filter_top com shares
+  have hbne : b.val ≠ [] := by
+    rw [hb]
+    exact openingBlamed_ne_nil_of_invalid com shares.entries.val hinvalid
+  let detail : alloc.string.String := String.ofList
+    ((toStr "share failed commitment check during opening").val.map (fun byte => Char.ofNat byte.val))
+  have hstring : core.convert.Into.Blanket.into alloc.string.String.Insts.CoreConvertFromShared0Str
+      (toStr "share failed commitment check during opening") = ok detail := by
+    simp [core.convert.Into.Blanket.into, alloc.string.String.Insts.CoreConvertFromShared0Str,
+      detail, RustM.ok]
+  refine ⟨b, detail, ?_, hb⟩
+  simp [primitives.open.open_at,
+    alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+    alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter,
+    hloop, alloc.vec.Vec.is_empty, rust_primitives.sequence.seq_len, hbne, hstring,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- All-valid opening with too few entries reports `NotEnoughShares`. -/
+theorem open_at_not_enough
+    (point : k256.arithmetic.scalar.Scalar) (t : Std.Usize)
+    (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase) (hall : allOpeningSharesValid com shares.entries.val)
+    (hlen : shares.entries.val.length < t.val) :
+    primitives.open.open_at point t com shares phase =
+      ok (core.result.Result.Err (error.Error.NotEnoughShares (Slice.len shares.entries) t)) := by
+  obtain ⟨vp, vs, b, hloop, hvp, hvs, hb⟩ := open_at_filter_top com shares
+  have hb0 : b.val = [] := by
+    rw [hb]
+    exact openingBlamed_eq_nil_of_all_valid com shares.entries.val hall
+  have hvpMap : vp.val = shares.entries.val.map Prod.fst :=
+    hvp.trans (openingValidParties_eq_map_of_all_valid com shares.entries.val hall)
+  have hbLen : Slice.len b = 0#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [hb0]
+  have hvpLenEq : Slice.len vp = Slice.len shares.entries := by
+    apply UScalar.eq_of_val_eq
+    simp [hvpMap]
+  simp [primitives.open.open_at,
+    alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+    alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter,
+    hloop, alloc.vec.Vec.is_empty, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+    hvpMap, hbLen, hlen, hvpLenEq,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Successful fail-fast opening returns the weighted interpolation of the
+first `t` valid entries. -/
+theorem open_at_success
+    (point : k256.arithmetic.scalar.Scalar) (t : Std.Usize)
+    (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase) (hall : allOpeningSharesValid com shares.entries.val)
+    (hquorum : t.val ≤ shares.entries.val.length)
+    (huniq : (List.take t.val (shares.entries.val.map Prod.fst)).Nodup) :
+    primitives.open.open_at point t com shares phase =
+      ok (core.result.Result.Ok (interpolationSpec point
+        (List.take t.val (shares.entries.val.map Prod.fst))
+        (List.take t.val (shares.entries.val.map Prod.snd)))) := by
+  obtain ⟨vp, vs, b, hloop, hvp, hvs, hb⟩ := open_at_filter_top com shares
+  have hb0 : b.val = [] := by
+    rw [hb]
+    exact openingBlamed_eq_nil_of_all_valid com shares.entries.val hall
+  have hvpMap : vp.val = shares.entries.val.map Prod.fst :=
+    hvp.trans (openingValidParties_eq_map_of_all_valid com shares.entries.val hall)
+  have hvsMap : vs.val = shares.entries.val.map Prod.snd :=
+    hvs.trans (openingValidScalars_eq_map_of_all_valid com shares.entries.val hall)
+  have hbLen : Slice.len b = 0#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [hb0]
+  have hnotlt : ¬shares.entries.val.length < t.val := by omega
+  let vp2 : alloc.vec.Vec Std.Usize := Slice.from (vp.val.take t.val) (by
+    have h := vp.property
+    simp only [List.length_take]
+    omega)
+  let vs2 : alloc.vec.Vec k256.arithmetic.scalar.Scalar := Slice.from (vs.val.take t.val) (by
+    have h := vs.property
+    simp only [List.length_take]
+    omega)
+  have htruncP : alloc.vec.Vec.truncate vp t = ok vp2 := by
+    simpa [vp2] using vec_truncate_spec vp t
+  have htruncS : alloc.vec.Vec.truncate vs t = ok vs2 := by
+    simpa [vs2] using vec_truncate_spec vs t
+  have hlen : vp2.val.length = vs2.val.length := by
+    simp [vp2, vs2, hvpMap, hvsMap]
+  have huniq' : vp2.val.Nodup := by
+    simpa [vp2, hvpMap] using huniq
+  have hinterp : primitives.shamir.interpolate_at point vp2 vs2 =
+      ok (interpolationSpec point (List.take t.val (shares.entries.val.map Prod.fst))
+        (List.take t.val (shares.entries.val.map Prod.snd))) := by
+    simpa [vp2, vs2, hvpMap, hvsMap] using interpolate_at_correct point vp2 vs2 hlen huniq'
+  have hinterp0 : primitives.shamir.interpolate_at_zero vp2 vs2 =
+      ok (interpolationSpec 0 (List.take t.val (shares.entries.val.map Prod.fst))
+        (List.take t.val (shares.entries.val.map Prod.snd))) := by
+    simpa [vp2, vs2, hvpMap, hvsMap] using interpolate_at_zero_correct vp2 vs2 hlen huniq'
+  by_cases hp : point = 0
+  · subst point
+    have heq : k256.arithmetic.scalar.Scalar.Insts.CoreCmpPartialEqScalar.eq 0 0 = ok true := by
+      simp [k256.arithmetic.scalar.Scalar.Insts.CoreCmpPartialEqScalar.eq]
+    simp [primitives.open.open_at,
+      alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+      alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter,
+      hloop, alloc.vec.Vec.is_empty, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+      hbLen, hvpMap, hnotlt, htruncP, htruncS, k256.arithmetic.scalar.Scalar.ZERO, heq,
+      alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+      rust_primitives.sequence.seq_to_slice, hinterp0,
+      Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+  · have heq : k256.arithmetic.scalar.Scalar.Insts.CoreCmpPartialEqScalar.eq point 0 = ok false := by
+      simp [k256.arithmetic.scalar.Scalar.Insts.CoreCmpPartialEqScalar.eq, hp]
+    simp [primitives.open.open_at,
+      alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+      alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter,
+      hloop, alloc.vec.Vec.is_empty, alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+      hbLen, hvpMap, hnotlt, htruncP, htruncS, k256.arithmetic.scalar.Scalar.ZERO, heq,
+      alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+      rust_primitives.sequence.seq_to_slice, hinterp,
+      Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- `open` is `open_at` at scalar zero. -/
+theorem open_eq (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase) :
+    primitives.open.open t com shares phase = primitives.open.open_at 0 t com shares phase := by
+  simp [primitives.open.open, k256.arithmetic.scalar.Scalar.ZERO,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Successful public `open::open` refinement. -/
+theorem open_success (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase) (hall : allOpeningSharesValid com shares.entries.val)
+    (hquorum : t.val ≤ shares.entries.val.length)
+    (huniq : (List.take t.val (shares.entries.val.map Prod.fst)).Nodup) :
+    primitives.open.open t com shares phase =
+      ok (core.result.Result.Ok (interpolationSpec 0
+        (List.take t.val (shares.entries.val.map Prod.fst))
+        (List.take t.val (shares.entries.val.map Prod.snd)))) := by
+  rw [open_eq]
+  exact open_at_success 0 t com shares phase hall hquorum huniq
+
+/-- Public `open::open` blames exactly the invalid entries. -/
+theorem open_aborts_of_invalid (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase)
+    (hinvalid : ∃ entry ∈ shares.entries.val, ¬openingShareIsValid com entry) :
+    ∃ (blamedVec : alloc.vec.Vec Std.Usize) (detail : alloc.string.String),
+      primitives.open.open t com shares phase =
+        ok (core.result.Result.Err (error.Error.Abort
+          { phase, blamed := blamedVec, detail := detail })) ∧
+      blamedVec.val = openingBlamedPartiesFrom com shares.entries.val := by
+  rw [open_eq]
+  exact open_at_aborts_of_invalid 0 t com shares phase hinvalid
+
+/-- Public `open::open` reports insufficient all-valid entries. -/
+theorem open_not_enough (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase) (hall : allOpeningSharesValid com shares.entries.val)
+    (hlen : shares.entries.val.length < t.val) :
+    primitives.open.open t com shares phase =
+      ok (core.result.Result.Err (error.Error.NotEnoughShares (Slice.len shares.entries) t)) := by
+  rw [open_eq]
+  exact open_at_not_enough 0 t com shares phase hall hlen
+
+/-- Robust opening filters invalid entries, returns their senders as blame, and
+still interpolates the first `t` valid entries. -/
+theorem open_robust_success (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase)
+    (hquorum : t.val ≤ (openingValidPartiesFrom com shares.entries.val).length)
+    (huniq : (List.take t.val (openingValidPartiesFrom com shares.entries.val)).Nodup) :
+    ∃ blamedVec : alloc.vec.Vec Std.Usize,
+      primitives.open.open_robust t com shares phase =
+        ok (core.result.Result.Ok (interpolationSpec 0
+          (List.take t.val (openingValidPartiesFrom com shares.entries.val))
+          (List.take t.val (openingValidScalarsFrom com shares.entries.val)), blamedVec)) ∧
+      blamedVec.val = openingBlamedPartiesFrom com shares.entries.val := by
+  obtain ⟨vp, vs, b, hloop0, hvp, hvs, hb⟩ := open_at_filter_top com shares
+  have hloop : primitives.open.open_robust_loop shares.entries com (Slice.new Std.Usize)
+      (Slice.new k256.arithmetic.scalar.Scalar) (Slice.new Std.Usize) = ok (vp, vs, b) := by
+    rw [open_robust_loop_eq_open_at_loop]
+    exact hloop0
+  have hnotlt : ¬(openingValidPartiesFrom com shares.entries.val).length < t.val := by omega
+  let vp2 : alloc.vec.Vec Std.Usize := Slice.from (vp.val.take t.val) (by
+    have h := vp.property
+    simp only [List.length_take]
+    omega)
+  let vs2 : alloc.vec.Vec k256.arithmetic.scalar.Scalar := Slice.from (vs.val.take t.val) (by
+    have h := vs.property
+    simp only [List.length_take]
+    omega)
+  have htruncP : alloc.vec.Vec.truncate vp t = ok vp2 := by
+    simpa [vp2] using vec_truncate_spec vp t
+  have htruncS : alloc.vec.Vec.truncate vs t = ok vs2 := by
+    simpa [vs2] using vec_truncate_spec vs t
+  have hlen : vp2.val.length = vs2.val.length := by
+    simp [vp2, vs2, hvp, hvs, openingValid_lengths]
+  have huniq' : vp2.val.Nodup := by
+    simpa [vp2, hvp] using huniq
+  have hinterp : primitives.shamir.interpolate_at_zero vp2 vs2 =
+      ok (interpolationSpec 0 (List.take t.val (openingValidPartiesFrom com shares.entries.val))
+        (List.take t.val (openingValidScalarsFrom com shares.entries.val))) := by
+    simpa [vp2, vs2, hvp, hvs] using interpolate_at_zero_correct vp2 vs2 hlen huniq'
+  refine ⟨b, ?_, hb⟩
+  simp [primitives.open.open_robust,
+    alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+    alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter,
+    hloop, alloc.vec.Vec.len, rust_primitives.sequence.seq_len, hvp, hnotlt, htruncP, htruncS,
+    alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+    rust_primitives.sequence.seq_to_slice, hinterp,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Robust opening reports the exact valid count when fewer than `t` valid
+entries remain after filtering. -/
+theorem open_robust_not_enough (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+    (shares : alloc.collections.btree.map.BTreeMap Std.Usize k256.arithmetic.scalar.Scalar alloc.alloc.Global)
+    (phase : error.Phase)
+    (hlen : (openingValidPartiesFrom com shares.entries.val).length < t.val) :
+    ∃ got : Std.Usize,
+      primitives.open.open_robust t com shares phase =
+        ok (core.result.Result.Err (error.Error.NotEnoughShares got t)) ∧
+      got.val = (openingValidPartiesFrom com shares.entries.val).length := by
+  obtain ⟨vp, vs, b, hloop0, hvp, hvs, hb⟩ := open_at_filter_top com shares
+  have hloop : primitives.open.open_robust_loop shares.entries com (Slice.new Std.Usize)
+      (Slice.new k256.arithmetic.scalar.Scalar) (Slice.new Std.Usize) = ok (vp, vs, b) := by
+    rw [open_robust_loop_eq_open_at_loop]
+    exact hloop0
+  refine ⟨Slice.len vp, ?_, ?_⟩
+  · simp [primitives.open.open_robust,
+      alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+      alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter,
+      hloop, alloc.vec.Vec.len, rust_primitives.sequence.seq_len, hvp, hlen,
+      Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+  · simp [hvp]
+
+/-- Membership in the extracted valid-party list is exactly membership in the
+entry list with the scalar fixed by the commitment. This is the list-level
+counterpart of `acceptedSenders` in the main formal development. -/
+theorem mem_openingValidPartiesFrom (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar)) (j : Std.Usize) :
+    j ∈ openingValidPartiesFrom com entries ↔
+      ∃ s, (j, s) ∈ entries ∧ s = commitmentEval com j := by
+  induction entries with
+  | nil => simp [openingValidPartiesFrom]
+  | cons entry rest ih =>
+    rcases entry with ⟨a, s⟩
+    by_cases h : s = commitmentEval com a
+    · simp [openingValidPartiesFrom, openingShareIsValid, h, ih] ; aesop
+    · simp [openingValidPartiesFrom, openingShareIsValid, h, ih] ; aesop
+
+/-- Membership in the extracted blame list is exactly an entry whose scalar is
+not the commitment-fixed evaluation. This is the list-level counterpart of
+`rejectedSenders`. -/
+theorem mem_openingBlamedPartiesFrom (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar)) (j : Std.Usize) :
+    j ∈ openingBlamedPartiesFrom com entries ↔
+      ∃ s, (j, s) ∈ entries ∧ s ≠ commitmentEval com j := by
+  induction entries with
+  | nil => simp [openingBlamedPartiesFrom]
+  | cons entry rest ih =>
+    rcases entry with ⟨a, s⟩
+    by_cases h : s = commitmentEval com a
+    · simp [openingBlamedPartiesFrom, openingShareIsValid, h, ih] ; aesop
+    · simp [openingBlamedPartiesFrom, openingShareIsValid, h, ih] ; aesop
+
+/-- Every key represented in the entry list is classified as valid or blamed. -/
+theorem opening_valid_or_blamed (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar)) (j : Std.Usize) :
+    j ∈ openingValidPartiesFrom com entries ∨ j ∈ openingBlamedPartiesFrom com entries ↔
+      ∃ s, (j, s) ∈ entries := by
+  constructor
+  · intro h
+    rcases h with h | h
+    · rcases (mem_openingValidPartiesFrom com entries j).mp h with ⟨s, hmem, hs⟩
+      exact ⟨s, hmem⟩
+    · rcases (mem_openingBlamedPartiesFrom com entries j).mp h with ⟨s, hmem, hs⟩
+      exact ⟨s, hmem⟩
+  · rintro ⟨s, hmem⟩
+    by_cases h : s = commitmentEval com j
+    · exact Or.inl ((mem_openingValidPartiesFrom com entries j).mpr ⟨s, hmem, h⟩)
+    · exact Or.inr ((mem_openingBlamedPartiesFrom com entries j).mpr ⟨s, hmem, h⟩)
+
+/-- Unique map keys determine a unique supplied scalar per party. -/
+theorem opening_entry_scalar_unique
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar))
+    (hkeys : (entries.map Prod.fst).Nodup) {j : Std.Usize}
+    {s1 s2 : k256.arithmetic.scalar.Scalar}
+    (h1 : (j, s1) ∈ entries) (h2 : (j, s2) ∈ entries) : s1 = s2 := by
+  obtain ⟨i, hi, hieq⟩ := List.mem_iff_getElem.mp h1
+  obtain ⟨k, hk, hkeq⟩ := List.mem_iff_getElem.mp h2
+  have hmap : (entries.map Prod.fst)[i]'(by simpa using hi) =
+      (entries.map Prod.fst)[k]'(by simpa using hk) := by
+    simp only [List.getElem_map]
+    rw [hieq, hkeq]
+  have hik : i = k := hkeys.getElem_inj_iff.mp hmap
+  subst k
+  rw [hieq] at hkeq
+  injection hkeq
+
+/-- Under BTreeMap key uniqueness, accepted and rejected senders are disjoint,
+matching `acceptedSenders` and `rejectedSenders` in the formal model. -/
+theorem opening_valid_blamed_disjoint_of_nodup
+    (com : primitives.vss.FeldmanCommitment)
+    (entries : List (Std.Usize × k256.arithmetic.scalar.Scalar))
+    (hkeys : (entries.map Prod.fst).Nodup) :
+    List.Disjoint (openingValidPartiesFrom com entries) (openingBlamedPartiesFrom com entries) := by
+  intro j hv hb
+  rcases (mem_openingValidPartiesFrom com entries j).mp hv with ⟨sv, hentryv, hval⟩
+  rcases (mem_openingBlamedPartiesFrom com entries j).mp hb with ⟨sb, hentryb, hneq⟩
+  have heq : sv = sb := opening_entry_scalar_unique entries hkeys hentryv hentryb
+  subst sb
+  exact hneq hval
+
 /-- A share passes the mathematical Feldman point check. -/
 def shareIsValid (scom : primitives.vss.FeldmanCommitment)
     (sh : protocol.sign.SignShare) : Prop :=
@@ -1537,20 +2158,6 @@ theorem blamedPartiesFrom_length_le (scom : primitives.vss.FeldmanCommitment)
       omega
     · simp [blamedPartiesFrom, h]
       omega
-
-/-- Extracted vector truncation returns the mathematical list prefix. -/
-theorem vec_truncate_spec {T : Type _} (v : alloc.vec.Vec T) (n : Std.Usize) :
-    alloc.vec.Vec.truncate v n = ok (Slice.from (v.val.take n.val) (by
-      have h := v.property
-      simp only [List.length_take]
-      omega)) := by
-  by_cases h : n.val < v.val.length
-  · have hn : n.val ≤ v.val.length := Nat.le_of_lt h
-    with_unfolding_all simp [alloc.vec.Vec.truncate, rust_primitives.sequence.seq_len,
-      rust_primitives.sequence.seq_drain, h, hn]
-  · have hn : v.val.length ≤ n.val := by omega
-    with_unfolding_all simp [alloc.vec.Vec.truncate, rust_primitives.sequence.seq_len,
-      h, List.take_of_length_le hn]
 
 /-- Top-level specification of the extracted filtering loop. -/
 theorem combine_verified_filter_top (scom : primitives.vss.FeldmanCommitment)
@@ -1802,6 +2409,20 @@ theorem sign_share_correct
     k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul,
     k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add]
 
+#print axioms open_at_loop_spec
+#print axioms open_at_aborts_of_invalid
+#print axioms open_at_not_enough
+#print axioms open_at_success
+#print axioms open_success
+#print axioms open_aborts_of_invalid
+#print axioms open_not_enough
+#print axioms open_robust_loop_spec
+#print axioms open_robust_success
+#print axioms open_robust_not_enough
+#print axioms mem_openingValidPartiesFrom
+#print axioms mem_openingBlamedPartiesFrom
+#print axioms opening_valid_or_blamed
+#print axioms opening_valid_blamed_disjoint_of_nodup
 #print axioms eval_at_point_loop_spec
 #print axioms eval_at_point_correct
 #print axioms eval_at_correct

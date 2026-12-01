@@ -142,6 +142,24 @@ def k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjec
 def k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
     (p q : k256.arithmetic.projective.ProjectivePoint) : RustM Bool := ok (decide (p = q))
 
+/-- The global allocator clone operation is inert in the mathematical model. -/
+def alloc.alloc.Global.Insts.CoreAllocAllocatorClone : core.clone.Clone alloc.alloc.Global := {
+  clone := fun g => ok g
+  clone_from := fun _ source => ok source
+}
+
+/-- Borrowed BTreeMap iteration uses the underlying ordered entry list. -/
+def alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter
+    {K V A : Type _} (_allocatorClone : core.clone.Clone A)
+    (self : alloc.collections.btree.map.BTreeMap K V A) :
+    RustM (alloc.collections.btree.map.Iter K V) := ok self.entries
+
+/-- One step of the BTreeMap entry-list iterator. -/
+def alloc.collections.btree.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV.next
+    {K V : Type _} (iter : alloc.collections.btree.map.Iter K V) :
+    RustM (core.option.Option (K × V) × alloc.collections.btree.map.Iter K V) :=
+  core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+
 /-- Conversion of the protocol's ASCII error-detail strings. -/
 def alloc.string.String.Insts.CoreConvertFromShared0Str :
     core.convert.From alloc.string.String Str := {

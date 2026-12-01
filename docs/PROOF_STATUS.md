@@ -151,9 +151,14 @@ Tests corroborate behavior; they do not discharge proof obligations.
   `sign::combine` has proved success, identifiable-abort, and
   insufficient-quorum branches. Feldman evaluation, share verification,
   commitment scaling, and zero-padded addition are also proved against their
-  mathematical specifications. These use explicit `ZMod q` scalar and
-  exponent-form point models. This is not full implementation or k256-internal
-  equivalence; see `formal/RUST_REFINEMENT.md`.
+  mathematical specifications. `open::open` has proved success, identifiable-
+  abort, and insufficient-share branches; `open_robust` has proved mixed-validity
+  filtering, returned blame, reconstruction, and exact insufficient-valid-count
+  behavior. Extracted valid/blamed membership is connected to the main formal
+  `acceptedSenders`/`rejectedSenders` specifications, with disjointness under
+  map-key uniqueness. These use explicit `ZMod q` scalar and exponent-form point
+  models plus an ordered-entry-list BTreeMap model. This is not full
+  implementation or k256-internal equivalence; see `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity
   heuristic behind the re-randomization lemma; results and

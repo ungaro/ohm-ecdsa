@@ -29,6 +29,95 @@ noncomputable section
 
 namespace ohm_ecdsa
 
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop body 0:
+    Source: 'src/primitives/vss.rs', lines 40:8-43:9
+    Visibility: public -/
+@[rust_loop_body]
+def primitives.vss.FeldmanCommitment.eval_at_point_loop.body
+  (x : k256.arithmetic.scalar.Scalar)
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (acc : k256.arithmetic.projective.ProjectivePoint)
+  (xpow : k256.arithmetic.scalar.Scalar) :
+  RustM (ControlFlow ((core.slice.iter.Iter
+    k256.arithmetic.projective.ProjectivePoint) ×
+    k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.scalar.Scalar) k256.arithmetic.projective.ProjectivePoint)
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done acc)
+  | core.option.Option.Some a =>
+    let pp ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+        a xpow
+    let acc1 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjectivePoint.add_assign
+        acc pp
+    let xpow1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignShared0Scalar.mul_assign
+        xpow x
+    ok (cont (iter1, acc1, xpow1))
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop 0:
+    Source: 'src/primitives/vss.rs', lines 40:8-43:9
+    Visibility: public -/
+@[rust_loop]
+def primitives.vss.FeldmanCommitment.eval_at_point_loop
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (x : k256.arithmetic.scalar.Scalar)
+  (acc : k256.arithmetic.projective.ProjectivePoint)
+  (xpow : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.projective.ProjectivePoint
+  := do
+  loop
+    (fun (iter1, acc1, xpow1) =>
+      primitives.vss.FeldmanCommitment.eval_at_point_loop.body x iter1 acc1
+      xpow1)
+    (iter, acc, xpow)
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]:
+    Source: 'src/primitives/vss.rs', lines 37:4-45:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.eval_at_point
+  (self : primitives.vss.FeldmanCommitment) (x : k256.arithmetic.scalar.Scalar)
+  :
+  RustM k256.arithmetic.projective.ProjectivePoint
+  := do
+  let acc ← k256.arithmetic.projective.ProjectivePoint.IDENTITY
+  let xpow ← k256.arithmetic.scalar.Scalar.ONE
+  let iter ←
+    alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      self.points
+  primitives.vss.FeldmanCommitment.eval_at_point_loop iter x acc xpow
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at]:
+    Source: 'src/primitives/vss.rs', lines 31:4-33:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.eval_at
+  (self : primitives.vss.FeldmanCommitment) (j : Std.Usize) :
+  RustM k256.arithmetic.projective.ProjectivePoint
+  := do
+  let i ← lift (UScalar.cast .U64 j)
+  let s ← k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from i
+  primitives.vss.FeldmanCommitment.eval_at_point self s
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::verify_share]:
+    Source: 'src/primitives/vss.rs', lines 48:4-50:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.verify_share
+  (self : primitives.vss.FeldmanCommitment) (j : Std.Usize)
+  (share : k256.arithmetic.scalar.Scalar) :
+  RustM Bool
+  := do
+  let pp ← k256.arithmetic.projective.ProjectivePoint.GENERATOR
+  let pp1 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+      pp share
+  let pp2 ← primitives.vss.FeldmanCommitment.eval_at self j
+  k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+    pp1 pp2
+
 /-- [ohm_ecdsa::primitives::shamir::lagrange_coeffs_at]: loop body 1:
     Source: 'src/primitives/shamir.rs', lines 113:8-120:9
     Visibility: public -/
@@ -240,94 +329,203 @@ def primitives.shamir.interpolate_at_zero
   let s ← k256.arithmetic.scalar.Scalar.ZERO
   primitives.shamir.interpolate_at s parties shares
 
-/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop body 0:
-    Source: 'src/primitives/vss.rs', lines 40:8-43:9
+/-- [ohm_ecdsa::primitives::open::open_at]: loop body 0:
+    Source: 'src/primitives/open.rs', lines 52:4-59:5
     Visibility: public -/
 @[rust_loop_body]
-def primitives.vss.FeldmanCommitment.eval_at_point_loop.body
-  (x : k256.arithmetic.scalar.Scalar)
-  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
-  (acc : k256.arithmetic.projective.ProjectivePoint)
-  (xpow : k256.arithmetic.scalar.Scalar) :
-  RustM (ControlFlow ((core.slice.iter.Iter
-    k256.arithmetic.projective.ProjectivePoint) ×
-    k256.arithmetic.projective.ProjectivePoint ×
-    k256.arithmetic.scalar.Scalar) k256.arithmetic.projective.ProjectivePoint)
+def primitives.open.open_at_loop.body
+  (com : primitives.vss.FeldmanCommitment)
+  (iter : alloc.collections.btree.map.Iter Std.Usize
+  k256.arithmetic.scalar.Scalar) (valid_parties : alloc.vec.Vec Std.Usize)
+  (valid_shares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+  (blamed : alloc.vec.Vec Std.Usize) :
+  RustM (ControlFlow ((alloc.collections.btree.map.Iter Std.Usize
+    k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize) ×
+    (alloc.vec.Vec k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize))
+    ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+    × (alloc.vec.Vec Std.Usize)))
   := do
   let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+    alloc.collections.btree.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV.next
+      iter
   match o with
-  | core.option.Option.None => ok (done acc)
-  | core.option.Option.Some a =>
-    let pp ←
-      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
-        a xpow
-    let acc1 ←
-      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjectivePoint.add_assign
-        acc pp
-    let xpow1 ←
-      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignShared0Scalar.mul_assign
-        xpow x
-    ok (cont (iter1, acc1, xpow1))
+  | core.option.Option.None => ok (done (valid_parties, valid_shares, blamed))
+  | core.option.Option.Some p =>
+    let (j, s) := p
+    let b ← primitives.vss.FeldmanCommitment.verify_share com j s
+    if b
+    then
+      let valid_parties1 ← alloc.vec.Vec.push valid_parties j
+      let valid_shares1 ← alloc.vec.Vec.push valid_shares s
+      ok (cont (iter1, valid_parties1, valid_shares1, blamed))
+    else
+      let blamed1 ← alloc.vec.Vec.push blamed j
+      ok (cont (iter1, valid_parties, valid_shares, blamed1))
 
-/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop 0:
-    Source: 'src/primitives/vss.rs', lines 40:8-43:9
+/-- [ohm_ecdsa::primitives::open::open_at]: loop 0:
+    Source: 'src/primitives/open.rs', lines 52:4-59:5
     Visibility: public -/
 @[rust_loop]
-def primitives.vss.FeldmanCommitment.eval_at_point_loop
-  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
-  (x : k256.arithmetic.scalar.Scalar)
-  (acc : k256.arithmetic.projective.ProjectivePoint)
-  (xpow : k256.arithmetic.scalar.Scalar) :
-  RustM k256.arithmetic.projective.ProjectivePoint
+def primitives.open.open_at_loop
+  (iter : alloc.collections.btree.map.Iter Std.Usize
+  k256.arithmetic.scalar.Scalar) (com : primitives.vss.FeldmanCommitment)
+  (valid_parties : alloc.vec.Vec Std.Usize)
+  (valid_shares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+  (blamed : alloc.vec.Vec Std.Usize) :
+  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+    k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize))
   := do
   loop
-    (fun (iter1, acc1, xpow1) =>
-      primitives.vss.FeldmanCommitment.eval_at_point_loop.body x iter1 acc1
-      xpow1)
-    (iter, acc, xpow)
+    (fun (iter1, valid_parties1, valid_shares1, blamed1) =>
+      primitives.open.open_at_loop.body com iter1 valid_parties1 valid_shares1
+      blamed1)
+    (iter, valid_parties, valid_shares, blamed)
 
-/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]:
-    Source: 'src/primitives/vss.rs', lines 37:4-45:5
+/-- [ohm_ecdsa::primitives::open::open_at]:
+    Source: 'src/primitives/open.rs', lines 42:0-81:1
     Visibility: public -/
-def primitives.vss.FeldmanCommitment.eval_at_point
-  (self : primitives.vss.FeldmanCommitment) (x : k256.arithmetic.scalar.Scalar)
-  :
-  RustM k256.arithmetic.projective.ProjectivePoint
+def primitives.open.open_at
+  (point : k256.arithmetic.scalar.Scalar) (t : Std.Usize)
+  (com : primitives.vss.FeldmanCommitment)
+  (shares : alloc.collections.btree.map.BTreeMap Std.Usize
+  k256.arithmetic.scalar.Scalar alloc.alloc.Global) (phase : error.Phase) :
+  RustM (core.result.Result k256.arithmetic.scalar.Scalar error.Error)
   := do
-  let acc ← k256.arithmetic.projective.ProjectivePoint.IDENTITY
-  let xpow ← k256.arithmetic.scalar.Scalar.ONE
+  let valid_parties ← alloc.vec.Vec.new Std.Usize
+  let valid_shares ← alloc.vec.Vec.new k256.arithmetic.scalar.Scalar
   let iter ←
-    alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      self.points
-  primitives.vss.FeldmanCommitment.eval_at_point_loop iter x acc xpow
+    alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter
+      alloc.alloc.Global.Insts.CoreAllocAllocatorClone shares
+  let (valid_parties1, valid_shares1, blamed) ←
+    primitives.open.open_at_loop iter com valid_parties valid_shares
+      valid_parties
+  let b ← alloc.vec.Vec.is_empty blamed
+  if b
+  then
+    let i ← alloc.vec.Vec.len valid_parties1
+    if i < t
+    then ok (core.result.Result.Err (error.Error.NotEnoughShares i t))
+    else
+      let valid_parties2 ← alloc.vec.Vec.truncate valid_parties1 t
+      let valid_shares2 ← alloc.vec.Vec.truncate valid_shares1 t
+      let s ← k256.arithmetic.scalar.Scalar.ZERO
+      let b1 ←
+        k256.arithmetic.scalar.Scalar.Insts.CoreCmpPartialEqScalar.eq point s
+      if b1
+      then
+        let s1 ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref valid_parties2
+        let s2 ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref valid_shares2
+        let s3 ← primitives.shamir.interpolate_at_zero s1 s2
+        ok (core.result.Result.Ok s3)
+      else
+        let s1 ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref valid_parties2
+        let s2 ←
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref valid_shares2
+        let s3 ← primitives.shamir.interpolate_at point s1 s2
+        ok (core.result.Result.Ok s3)
+  else
+    let s ←
+      core.convert.Into.Blanket.into
+        alloc.string.String.Insts.CoreConvertFromShared0Str (toStr
+        "share failed commitment check during opening")
+    ok (core.result.Result.Err (error.Error.Abort
+      { phase, blamed, detail := s }))
 
-/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at]:
-    Source: 'src/primitives/vss.rs', lines 31:4-33:5
+/-- [ohm_ecdsa::primitives::open::open]:
+    Source: 'src/primitives/open.rs', lines 28:0-35:1
     Visibility: public -/
-def primitives.vss.FeldmanCommitment.eval_at
-  (self : primitives.vss.FeldmanCommitment) (j : Std.Usize) :
-  RustM k256.arithmetic.projective.ProjectivePoint
+def primitives.open.open
+  (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+  (shares : alloc.collections.btree.map.BTreeMap Std.Usize
+  k256.arithmetic.scalar.Scalar alloc.alloc.Global) (phase : error.Phase) :
+  RustM (core.result.Result k256.arithmetic.scalar.Scalar error.Error)
   := do
-  let i ← lift (UScalar.cast .U64 j)
-  let s ← k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from i
-  primitives.vss.FeldmanCommitment.eval_at_point self s
+  let s ← k256.arithmetic.scalar.Scalar.ZERO
+  primitives.open.open_at s t com shares phase
 
-/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::verify_share]:
-    Source: 'src/primitives/vss.rs', lines 48:4-50:5
+/-- [ohm_ecdsa::primitives::open::open_robust]: loop body 0:
+    Source: 'src/primitives/open.rs', lines 101:4-108:5
     Visibility: public -/
-def primitives.vss.FeldmanCommitment.verify_share
-  (self : primitives.vss.FeldmanCommitment) (j : Std.Usize)
-  (share : k256.arithmetic.scalar.Scalar) :
-  RustM Bool
+@[rust_loop_body]
+def primitives.open.open_robust_loop.body
+  (com : primitives.vss.FeldmanCommitment)
+  (iter : alloc.collections.btree.map.Iter Std.Usize
+  k256.arithmetic.scalar.Scalar) (valid_parties : alloc.vec.Vec Std.Usize)
+  (valid_shares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+  (blamed : alloc.vec.Vec Std.Usize) :
+  RustM (ControlFlow ((alloc.collections.btree.map.Iter Std.Usize
+    k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize) ×
+    (alloc.vec.Vec k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize))
+    ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+    × (alloc.vec.Vec Std.Usize)))
   := do
-  let pp ← k256.arithmetic.projective.ProjectivePoint.GENERATOR
-  let pp1 ←
-    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
-      pp share
-  let pp2 ← primitives.vss.FeldmanCommitment.eval_at self j
-  k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
-    pp1 pp2
+  let (o, iter1) ←
+    alloc.collections.btree.map.Iter.Insts.CoreIterTraitsIteratorIteratorPairSharedAKSharedAV.next
+      iter
+  match o with
+  | core.option.Option.None => ok (done (valid_parties, valid_shares, blamed))
+  | core.option.Option.Some p =>
+    let (j, s) := p
+    let b ← primitives.vss.FeldmanCommitment.verify_share com j s
+    if b
+    then
+      let valid_parties1 ← alloc.vec.Vec.push valid_parties j
+      let valid_shares1 ← alloc.vec.Vec.push valid_shares s
+      ok (cont (iter1, valid_parties1, valid_shares1, blamed))
+    else
+      let blamed1 ← alloc.vec.Vec.push blamed j
+      ok (cont (iter1, valid_parties, valid_shares, blamed1))
+
+/-- [ohm_ecdsa::primitives::open::open_robust]: loop 0:
+    Source: 'src/primitives/open.rs', lines 101:4-108:5
+    Visibility: public -/
+@[rust_loop]
+def primitives.open.open_robust_loop
+  (iter : alloc.collections.btree.map.Iter Std.Usize
+  k256.arithmetic.scalar.Scalar) (com : primitives.vss.FeldmanCommitment)
+  (valid_parties : alloc.vec.Vec Std.Usize)
+  (valid_shares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+  (blamed : alloc.vec.Vec Std.Usize) :
+  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+    k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize))
+  := do
+  loop
+    (fun (iter1, valid_parties1, valid_shares1, blamed1) =>
+      primitives.open.open_robust_loop.body com iter1 valid_parties1
+      valid_shares1 blamed1)
+    (iter, valid_parties, valid_shares, blamed)
+
+/-- [ohm_ecdsa::primitives::open::open_robust]:
+    Source: 'src/primitives/open.rs', lines 92:0-118:1
+    Visibility: public -/
+def primitives.open.open_robust
+  (t : Std.Usize) (com : primitives.vss.FeldmanCommitment)
+  (shares : alloc.collections.btree.map.BTreeMap Std.Usize
+  k256.arithmetic.scalar.Scalar alloc.alloc.Global) (_phase : error.Phase) :
+  RustM (core.result.Result (k256.arithmetic.scalar.Scalar × (alloc.vec.Vec
+    Std.Usize)) error.Error)
+  := do
+  let valid_parties ← alloc.vec.Vec.new Std.Usize
+  let valid_shares ← alloc.vec.Vec.new k256.arithmetic.scalar.Scalar
+  let iter ←
+    alloc.SharedABTreeMap.Insts.CoreIterTraitsCollectIntoIteratorPairSharedAKSharedAVIter.into_iter
+      alloc.alloc.Global.Insts.CoreAllocAllocatorClone shares
+  let (valid_parties1, valid_shares1, blamed) ←
+    primitives.open.open_robust_loop iter com valid_parties valid_shares
+      valid_parties
+  let i ← alloc.vec.Vec.len valid_parties1
+  if i < t
+  then ok (core.result.Result.Err (error.Error.NotEnoughShares i t))
+  else
+    let valid_parties2 ← alloc.vec.Vec.truncate valid_parties1 t
+    let valid_shares2 ← alloc.vec.Vec.truncate valid_shares1 t
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref valid_parties2
+    let s1 ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref valid_shares2
+    let s2 ← primitives.shamir.interpolate_at_zero s s1
+    ok (core.result.Result.Ok (s2, blamed))
 
 /-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add]: loop body 0:
     Source: 'src/primitives/vss.rs', lines 63:8-68:9

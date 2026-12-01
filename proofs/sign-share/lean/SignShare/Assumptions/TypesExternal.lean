@@ -55,3 +55,11 @@ abbrev signature.error.Error := Unit
 /-- `subtle::CtOption<T>` is mathematically an option. -/
 abbrev subtle.core.option.Option.CtOption (T : Type _) := core.option.Option T
 
+/-- Entry-list model of a Rust `BTreeMap`. Ordering and key uniqueness are
+container-contract properties stated explicitly where needed by proofs. -/
+structure alloc.collections.btree.map.BTreeMap (K V A : Type _) where
+  entries : alloc.vec.Vec (K × V)
+
+/-- Borrowed BTreeMap iteration walks the entry list in order. -/
+abbrev alloc.collections.btree.map.Iter (K V : Type _) := core.slice.iter.Iter (K × V)
+
