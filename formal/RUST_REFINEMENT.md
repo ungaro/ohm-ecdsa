@@ -1,7 +1,9 @@
 # Rust→Lean refinement track
 
-This document defines the scope of the hax/Aeneas verification track. It is not
-currently a claim of full Rust implementation equivalence.
+This document defines the scope of the hax/Aeneas verification track. It is a
+**partial pure-kernel refinement result**, not a claim of full Rust session,
+whole-crate, or compiled-code equivalence. Package-level build commands and the
+directory guide are in [`../proofs/README.md`](../proofs/README.md).
 
 ## Extraction targets
 

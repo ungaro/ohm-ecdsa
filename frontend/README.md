@@ -3,7 +3,10 @@
 A **no-build** static site: plain HTML + ES-module JavaScript, no npm
 project, no framework, no bundler. The only build step is the wasm
 module — the protocol's real Rust code, compiled once and vendored into
-`pkg/` (gitignored).
+`pkg/` (gitignored). The site has three pages: interactive Shamir/VSS, the
+full protocol arc with sabotage, and a three.js visualization of the recorded
+Sepolia/Plume mesh runs. **All demonstrations are deterministic research
+artifacts, not wallet software.**
 
 ## Build the wasm module
 
@@ -37,7 +40,7 @@ python3 -m http.server 8000
 
 ```sh
 cd frontend
-node smoke.mjs     # imports pkg/ and asserts the F1 protocol surface
+node smoke.mjs     # imports pkg/ and checks keygen, VSS, and the full arc (30 assertions)
 ```
 
 ## Layout
@@ -46,10 +49,14 @@ node smoke.mjs     # imports pkg/ and asserts the F1 protocol surface
 frontend/
 ├── index.html      F1 page: Shamir + Feldman VSS interactive + 2-of-3 keygen card
 ├── arc.html        F2 page: the full protocol arc + sabotage mode (identifiable abort)
+├── demo.html       F3 page: three.js mesh reenactment + Sepolia/Plume record
+├── demo.js         F3 page logic, live public-RPC balance/receipt refresh
+├── figures.js      per-phase protocol figures shared by the arc page
 ├── shamir.js       F1 page logic (ES module, imports pkg/)
 ├── arc.js          F2 page logic (ES module, imports pkg/)
 ├── style.css       dark theme, self-contained (no external fonts/CDNs)
-├── smoke.mjs       node smoke test of the wasm exports
+├── smoke.mjs       node smoke test of the wasm exports (30 assertions)
+├── vendor/         pinned three.js module + provenance/hash documentation
 ├── pkg/            wasm-pack output (gitignored)
 └── wasm/           ohm-ecdsa-wasm — tiny wasm-bindgen wrapper over the core
 ```

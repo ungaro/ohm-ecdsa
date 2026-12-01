@@ -49,7 +49,8 @@ from it). Triage a crash with
 **ASan caveat:** the default `--sanitizer address` build hangs at
 startup on this dev machine (rustc 1.91.0-nightly 6c699a372,
 macOS 26.5.2 aarch64) — the binary spins before libFuzzer's own `main`.
-The Decode layer is 100% safe Rust (no `unsafe` in either crate), so
+The Decode layer and the core crate are safe Rust (the node's five documented
+`unsafe` sites are confined to `mlock` wrappers, not decoding), so
 `--sanitizer none` still covers the stated property: libFuzzer catches
 panics, and cargo-fuzz builds with debug assertions and overflow checks
 enabled. Re-try ASan on a newer nightly with

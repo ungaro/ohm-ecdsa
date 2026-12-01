@@ -101,10 +101,17 @@ securing real assets (SPEC §13.6).
 - **Fairness of signature release ordering** — abort is always possible;
   fairness of delivery only via the optional §10.4 robustness variant
   (SPEC §1.3, §9.5).
-- **Production readiness** — §11 is a security *sketch*; §12 is
-  engineering analysis, not legal advice; a full game-based or UC
-  treatment plus independent implementation review are prerequisites to
-  production use (SPEC §11 header, §13.6).
+- **Production readiness** — SPEC §11 is the specification-level security
+  sketch and points to the separate game-based proof; external review of that
+  proof and an independent implementation audit remain prerequisites to any
+  production consideration. §12 is engineering analysis, not legal advice
+  (SPEC §11 header, §13.6).
+- **Formalization overreach** — the 117 Lean theorems establish algebraic and
+  abstract state-machine properties. The hax/Aeneas bridge adds selected pure
+  Rust-kernel conformance results, not full commit–reveal/RNG orchestration,
+  network/storage behavior, `k256` internals, or compiled-code equivalence.
+  No Lean result here proves the manuscript's ROM/AGM/EC-GGM reductions
+  (`formal/README.md`; `formal/RUST_REFINEMENT.md`).
 
 ## 3. Trust assumptions a deployment actually makes
 

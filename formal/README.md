@@ -1,14 +1,16 @@
 # OHM-ECDSA formal core (Lean 4)
 
 This is a separate **Lean 4 + Mathlib** Lake package, not a member of the
-Rust Cargo workspace. It machine-checks a growing mathematical model of the
-protocol; it does not yet prove that the Rust implementation implements that
-model.
+Rust Cargo workspace. It machine-checks the mathematical model described below.
+A separate hax/Aeneas track now connects selected **pure Rust protocol kernels**
+to this model, but does not prove whole-session Rust implementation equivalence.
 
-See [`formal/PROOF.md`](./PROOF.md) for the theorem-by-theorem explanation,
-assurance boundaries, and the roadmap for further non-curve formalization.
-The hax/Aeneas Rust-extraction track and its explicit trusted boundary are in
-[`formal/RUST_REFINEMENT.md`](./RUST_REFINEMENT.md).
+See [`formal/PROOF.md`](./PROOF.md) for the theorem-by-theorem explanation and
+assurance boundaries. The hax/Aeneas extraction packages, direct cross-package
+bridge, and explicit trusted boundary are documented in
+[`formal/RUST_REFINEMENT.md`](./RUST_REFINEMENT.md) and
+[`proofs/README.md`](../proofs/README.md). For the complete reviewer reading
+order, see [`docs/README.md`](../docs/README.md).
 
 The toolchain is pinned to Lean **4.36.0** and Mathlib **v4.36.0**;
 `lake-manifest.json` pins the complete dependency graph.
@@ -217,10 +219,11 @@ model with the **base-point subgroup**, whose natural `ZMod q` module supports
 exact Feldman/sign-share checks and ECDSA verification on actual curve points.
 The verification predicate includes the real affine x-coordinate conversion,
 low-`s` handling, and a threshold-share reconstruction wrapper. Whole-curve
-cardinality, cofactor, and cyclicity remain unproved. Rust implementation
-equivalence, transport, evidence, computational privacy/unforgeability,
-ROM/AGM/EC-GGM reductions, UC security, adaptive corruption, and the G1
-heuristic remain unformalized. The robustness theorems cover deterministic
+cardinality, cofactor, and cyclicity remain unproved. Full Rust session or
+compiled-code equivalence, transport, evidence, computational
+privacy/unforgeability, ROM/AGM/EC-GGM reductions, UC security, adaptive
+corruption, and the G1 heuristic remain unformalized. Selected pure Rust
+kernels are separately extraction-verified as described below. The robustness theorems cover deterministic
 share filtering and quorum reconstruction, not network liveness, public
 evidence, or blame-token soundness. The triple theorem treats product-proof
 bindings as explicit hypotheses; DLEQ completeness is checked, but

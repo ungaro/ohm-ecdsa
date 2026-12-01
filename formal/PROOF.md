@@ -17,8 +17,10 @@ low-`s` normalization, the base point's exact prime order, an isomorphism from
 the exponent-form model to the base-point subgroup, and the subgroup's natural
 scalar module. Feldman and signing checks are instantiated on those explicit
 curve points. Actual x-coordinate ECDSA verification, including low-`s` and a
-threshold-reconstruction wrapper, is also proved. This is not a cryptographic
-security proof or a proof that Rust matches these models.
+threshold-reconstruction wrapper, is also proved. This is not a computational
+cryptographic security proof. A separate extraction bridge checks selected pure
+Rust kernels against these models; whole-session Rust conformance remains
+unproved (see [`RUST_REFINEMENT.md`](./RUST_REFINEMENT.md)).
 
 ## 2. Model and trusted base
 
@@ -161,9 +163,11 @@ The companion `accepts_signShare_iff` proves the online F6 equation: against
 - **Packed/KI and DLEQ:** their algebraic correctness is checked. Slot/party
   separation assumptions, packed privacy, KI pool behavior, DLEQ extraction,
   zero knowledge, and Fiat–Shamir soundness are not.
-- **Implementation assurance:** Lean verifies this mathematical model only.
-  Rust tests, property tests, vectors, fuzzing, and the testnet demo are
-  separate evidence, not a Lean-to-Rust equivalence proof.
+- **Implementation assurance:** Lean verifies this mathematical model. The
+  separate hax/Aeneas track checks selected pure Rust kernels and bridges their
+  specifications into this model; full orchestration, transport, storage, and
+  compiled-code equivalence are not claimed. Rust tests, property tests,
+  vectors, fuzzing, and the testnet demo are additional independent evidence.
 
 ## 6. Completed non-curve milestones
 

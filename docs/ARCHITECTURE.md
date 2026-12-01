@@ -1,0 +1,143 @@
+# Implementation architecture and status
+
+This guide describes the code that accompanies the protocol specification. For
+the reviewer reading order and assurance boundaries, start with
+[`docs/README.md`](./README.md). The implementation remains **unaudited
+research code; do not secure real assets with it**.
+
+## 1. Repository shape
+
+The root Cargo workspace has two crates:
+
+- **`ohm-ecdsa`** (`src/`): dependency-pure protocol library, with no
+  networking, file I/O, async runtime, or unsafe code.
+- **`ohm-ecdsa-node`** (`node/`): all networking, processes, durable stores,
+  key-file handling, mTLS, metrics, and operator tooling. See
+  [`../node/README.md`](../node/README.md).
+
+Workspace-excluded supporting projects:
+
+| Path | Role |
+|---|---|
+| `formal/` | Lean 4/Mathlib mathematical model and axiom audit |
+| `proofs/` | hax/Aeneas extraction packages and the direct cross-package theorem bridge |
+| `analysis/` | SageMath empirical probe for G1; not a proof |
+| `fuzz/` | cargo-fuzz/libFuzzer wire-decoder targets |
+| `demo-evm/` | Sepolia/Plume testnet transaction demo; fake funds only |
+| `frontend/` | Static wasm/three.js explainer; deterministic demonstrations |
+
+## 2. Implemented protocol functionality
+
+The core library implements:
+
+- commit–reveal Pedersen DKG with public §6.1 complaint arbitration;
+- Feldman VSS, verified openings, and Chaum–Pedersen DLEQ product proofs;
+- Beaver triples: ordinary, batched (§7.3), packed Franklin–Yung (§7.4), and
+  robust T3 reconstruction;
+- key-dependent presignatures, batched/packed generation, and additive HD
+  tweaks;
+- optional key-independent pools (§8.7) with two-round online key binding;
+- one-round signing with per-share identifiable abort and low-`s`
+  normalization;
+- optional robust continuation for openings, presign, triples, ordinary
+  signing, and KI signing;
+- §10.3 expel-and-restart with poisoned ids, original survivor ids where
+  specified, bounded retries, and zero-slack refusal (`T` is never lowered);
+- in-memory single-use stores and the key-free KI pool;
+- §13.4 proactive refresh and committee-change re-sharing with `X` unchanged;
+- the transport trait, deterministic simulator, canonical `Encode`/`Decode`
+  format, signed envelopes, and offline-verifiable blame tokens;
+- tamper hooks for deterministic positive and fault-injection tests.
+
+The experimental multiplicative re-randomization candidate (§9.4) is present
+but default-off. Its proof sketch and G1 heuristic are not upgraded by the
+implementation or Sage probe.
+
+## 3. Networked reference implementation
+
+The node crate runs separate per-party OS processes over blocking `std::net`
+TCP. It includes signed-echo consistent broadcast, strict per-node key
+separation, distributed committee setup, optional committee-pinned TLS 1.3,
+per-node offline factories, durable sealed stores, transcript/blame archives,
+offline audit, reconnect/journal re-sync, timeouts and DoS guards, concurrent
+sessions, opt-in robust/restart drivers, pool TTL management, metrics, and soak
+testing.
+
+Use these detailed guides rather than treating the demo CLI as a production
+interface:
+
+- [`../node/README.md`](../node/README.md) — architecture, commands, broadcast
+  rule, configuration, and limitations.
+- [`runbook.md`](./runbook.md) — ceremony, storage-key custody, pools, metrics,
+  backup/restore, incident response, and security checklist.
+- [`../demo-evm/README.md`](../demo-evm/README.md) — the testnet-only mesh and
+  in-process transaction drivers.
+
+## 4. Core module map
+
+Sources are layered under `src/` and flat-re-exported from the crate root, so
+public paths such as `ohm_ecdsa::shamir` and `ohm_ecdsa::sim` are independent
+of the directory layering.
+
+| Module | SPEC § | Contents |
+|---|---|---|
+| `lib.rs`, `error.rs` | 2, 10 | `Params`, `PartyId`, `Committee`, domain tags, session ids, `Error::Abort` and `IdentifiableAbort` |
+| `primitives/shamir.rs` | 4.1, 7.4.1 | Shamir polynomials, arbitrary-point Lagrange interpolation, packed slots and constant packs |
+| `primitives/vss.rs` | 4.2, 7.4.3 | Feldman commitments, evaluation, scaling, mixed-length addition, constant addition |
+| `primitives/dleq.rs` | 4.4, 7.3 | Chaum–Pedersen proofs, aggregate verification, individual fallback |
+| `primitives/open.rs` | 4.6, 7.4, 10.4 | Fail-fast and robust verified openings, arbitrary-point openings with explicit quorum |
+| `protocol/dkg.rs` | 6, 6.1, 7.3, 7.4 | Message-oriented commit–reveal DKG, complaints, batch/explicit-polynomial dealing, tamper hooks |
+| `protocol/triples.rs` | 7, 7.3, 7.4, 10.4 | Ordinary/batch/packed triple factories, robust public reconstruction, committee variants |
+| `protocol/presign.rs` | 8, 8.5, 8.7, 10.4, 7.4.3 | Key-dependent/KI records, batch/packed generation, robust continuation, tamper hooks |
+| `protocol/sign.rs` | 9, 9.4, 10.4, 8.7 | Share computation, verified/robust combine, packed quorum, KI binding/signing, experimental re-randomization |
+| `protocol/refresh.rs` | 13.4 | Zero-constant refresh and publicly bound re-sharing with `X` unchanged |
+| `runtime/store.rs` | 8.6, 8.7 | Atomic in-memory consume, duplicate rejection, epoch clearing, KI pool |
+| `runtime/policy.rs` | 10.3 | Deterministic survivor committee and zero-slack refusal |
+| `runtime/transport.rs` | 4.7, 10.2, 13.1, 13.2 | Transport seam, canonical wire format, signed envelopes, blame tokens, DKG drivers |
+| `runtime/sim.rs` | 4.7, 10.3, 13.2 | Reference orchestrator, robust/restart/KI/packed drivers, deterministic test RNGs |
+
+The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
+`setup/`, and `store/`; its detailed module table is in
+[`../node/README.md`](../node/README.md).
+
+## 5. Verification artifacts
+
+- `cargo test --workspace`: **233 tests** at the documented revision — 123 core
+  and 110 node. The core includes the F1–F8 blame matrix, property tests,
+  deterministic vectors, and five narrative-example smoke tests.
+- [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
+  implementation and positive/negative tests, with gaps marked.
+- [`../formal/README.md`](../formal/README.md): 117 machine-checked main-model
+  theorems and the standard-axiom audit.
+- [`../formal/RUST_REFINEMENT.md`](../formal/RUST_REFINEMENT.md): selected pure
+  Rust kernels extracted and connected to the main model. This is not full
+  orchestration or compiled-code equivalence.
+- [`../fuzz/README.md`](../fuzz/README.md): untrusted-decoder fuzzing and the
+  archived run scope.
+- [`../analysis/README.md`](../analysis/README.md): small-scale G1 probe and
+  positive control.
+- `demo-evm/` and `frontend/`: separate EVM and wasm/browser smoke suites.
+
+## 6. Known engineering limitations
+
+- No external cryptographic or implementation audit has occurred.
+- In-flight/finished-round crash recovery and full committee rejoin after a
+  complete restart remain open. Reconnection heals links, not all protocol
+  state; the soak rejoin path is demo tooling.
+- H4 robustness covers active protocol cheaters whose meshes remain alive, not
+  arbitrary TLS-handshake or crash-stop failures.
+- KI pool production remains in-memory; a KI restart wrapper and robust KI pool
+  production are not implemented.
+- No clean SIGINT handler, production KMS/HSM implementation, storage-key
+  rekey tooling, or wire-format version negotiation is provided.
+- Store rollback is detected in the documented journal/transcript cases, not
+  prevented against a whole-directory restore without external state.
+- Secret erasure and `mlock` are hardening measures, not proofs against swap,
+  wear leveling, snapshots, side channels, or a compromised host.
+- The H3 ceremony's out-of-band bundle/fingerprint authentication is an
+  operational trust root, not something the code can establish itself.
+- Key rotation to a new `X`, UC/adaptive security, and production certification
+  remain out of scope.
+
+The demos make the code executable and inspectable; they do not remove any of
+these limitations.

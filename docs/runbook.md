@@ -4,7 +4,8 @@
 §13.6). This runbook describes how to *operate* the reference node; it
 does not make the code production-grade. Commands assume the workspace
 binary (`cargo build --release -p ohm-ecdsa-node`; below
-`ohm-ecdsa-node` stands for `target/release/ohm-ecdsa-node`).
+`ohm-ecdsa-node` stands for `target/release/ohm-ecdsa-node`). For the repository-wide assurance map and
+reviewer reading order, see [`docs/README.md`](./README.md).
 
 ## 1. Topologies recap (SPEC Appendix A)
 
@@ -107,8 +108,8 @@ and `DIR/metrics.log` when `--metrics-file` points there.
 the durable store (single writer; signing only consumes through the
 atomic consume) and refills as signing drains. Sizing is a SECURITY
 decision, not a performance one (SPEC §8.6/§9.4): presignature records
-are **key-equivalent** — `t` records reveal the long-term key — and a
-record's nonce is disclosed at signing time, so the pool is a standing
+are **key-equivalent** — `T` shares of one record reveal the long-term key —
+and a record's nonce is disclosed at signing time, so the pool is a standing
 stock of key-grade secrets awaiting one-round use. Keep pools SMALL (a
 few records), never "as many as disk allows".
 

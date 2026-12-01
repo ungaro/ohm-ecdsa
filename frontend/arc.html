@@ -22,8 +22,8 @@
     The full OHM-ECDSA arc — keygen, Beaver triple, presignature, one-round
     sign — computed live in your browser by the protocol's own Rust code
     (compiled to WebAssembly, deterministic under your seed). Arm the
-    sabotage panel to watch a cheater get <em>named</em>: every broadcast
-    value is checked against public commitments, so misbehavior is
+    sabotage panel to watch a cheater get <em>named</em>: every opening and
+    signature share is checked against public commitments, so a wrong value
     identifiable abort, not a shrug (SPEC §10).
   </p>
 </header>
@@ -80,7 +80,7 @@
         The committee produces <code>(a, b, c)</code> with
         <code>c = a·b</code>, nobody learning any of the three. Each
         party re-shares its local product and proves in one line —
-        Chaum–Pedersen DLEQ (§7.3) — that its re-shared value really is
+        Chaum–Pedersen DLEQ (§4.4, §7.2) — that its re-shared value really is
         the product of its dealt shares. A fake proof names the prover.
       </p>
       <div data-body></div>
@@ -92,8 +92,8 @@
     <div class="phase-body">
       <p class="explainer">
         The design-around: the inverse is <em>dealt directly</em> —
-        <code>[u] = [k⁻¹]</code> is sampled as a random value and k is
-        derived publicly, so no inversion protocol exists anywhere.
+        <code>[u] = [k⁻¹]</code> is sampled as a random value and the sharing
+        <code>[k]</code> is derived locally, so no inversion protocol exists anywhere.
         Openings go through verified opening (commitment checks), and
         the nonce point R is pinned to the dealt sharing of k. Strictly
         single-use (§8.6).

@@ -9,9 +9,9 @@ marked per component — ROM for C3/C4 and L1, AGM+ROM (under ECDLP and the
 Groth–Shoup presignature-ECDSA assumption) for the main claim of §8.3, and
 EC-GGM+ROM for the §13 ε′-opening resolution and the U1 statement of §13.4.
 This document supersedes the "sketch" phrasing of SPEC §11 for the components
-marked [proved here]; the ideal-functionality-level composition (UC or
-stand-alone with sessions, §11.3(5)) remains future work and is stated
-honestly where it binds.
+marked [proved here]. Game-based session composition is addressed in §8.1;
+overall UC realization remains future work and is stated honestly where it
+binds. U3 is claimed only at its explicitly labeled hybrid-argument level.
 
 ---
 
@@ -51,13 +51,16 @@ machine folded in):
   `X`, public presignature data `(R, r)`, and legitimately issued
   signatures.
 
-**Theorem (target statement).** *In the ROM, under the discrete-logarithm
+**Theorem (original plain-ROM target statement).** *In the ROM, under the discrete-logarithm
 assumption in `𝔾` (and, for the C5 reduction, the Groth–Shoup
 presignature-ECDSA assumption in its own model), OHM-ECDSA securely
 realizes `ℱ_TECDSA` against any static malicious adversary corrupting at
 most `T−1` of `n ≥ 2T−1` servers, with identifiable abort.*
 
-The proof is the game sequence of §5 after the lemmas of §2–§4.
+The proof is the game sequence of §5 after the lemmas of §2–§4. **The
+assembled result of §8.3 is in AGM+ROM, not the plain ROM of this original
+target; the later U1 assembly of §13.4 is stated in EC-GGM+ROM.** The plain
+model alternative retains the named, unproved L2-OMDL assumption of §7.2.
 
 ---
 
@@ -643,7 +646,8 @@ are random-oracle outputs over the *same* input `M*`. There is:
   so no relation linear in `(h, τ, r)` survives;
 * **no list decomposition** — both sides depend on `M*`, so no
   3-sum/k-sum split into independently enumerable lists exists;
-* **no cheap `r′`-reuse** — forcing `F(H′(M*)·R) = F(γ₀R)` requires
+* **no cheap `r′`-reuse** — apart from the negligible reduction-fold event
+  made explicit in §8.2.6, forcing `F(H′(M*)·R) = F(γ₀R)` requires
   `H′(M*) = ±γ₀` (the map `a ↦ a·R` is injective, §3.1), an RO preimage
   search costing `O(q)`.
 
@@ -800,33 +804,40 @@ concede.
 
 #### 8.2.6 Closing the residual — [analysis, with gap G1 and the model note named in §8.2.4]
 
-**Lemma (genericity of `F∘(·R)`).** Let `R ∈ 𝔾`, `R ≠ O`, and
-`F: 𝔾 → 𝔽_q` the ECDSA x-coordinate extraction. Then:
+**Lemma (genericity of `F∘(·R)`, with the reduction fold stated).** Let `R ∈ 𝔾`, `R ≠ O`, and
+`F: 𝔾 → 𝔽_q` the ECDSA x-coordinate extraction. Write `X(P)` for the affine
+x-coordinate as an integer, so `F(P) = X(P) mod q` (infinity handled separately).
 
-(i) *`F` determines a point up to sign.* `F(P) = F(Q)` if and only if
-`P = ±Q`. *Proof.* On a short-Weierstrass curve `y² = x³ + a x + b`, the
-x-coordinate of a point determines `y²`, hence `y` up to sign; two
-distinct points share an x-coordinate exactly when they are negatives.
-∎
+(i) *Before reduction, the x-coordinate determines a point up to sign.*
+`X(P) = X(Q)` if and only if `P = ±Q`. *Proof.* On a short-Weierstrass curve
+`y² = x³ + a x + b`, the x-coordinate determines `y²`, hence `y` up to sign.
+After reduction mod `q`, `F(P) = F(Q)` additionally permits the fold case
+`X(P) = X(Q) + q` or vice versa. ∎
 
-(ii) *`ψ: γ ↦ F(γ·R)` is exactly 2-to-1 (up to the negation symmetry).*
-`F(γR) = F(γ′R)` iff `γR = ±γ′R` (by (i)) iff `γ = ±γ′` (scalar
-multiplication by `R ≠ O` is injective, §3.1). ∎
+(ii) *`ψ: γ ↦ F(γ·R)` is generically 2-to-1, not exactly 2-to-1 after
+reduction.* Apart from the fold case, `F(γR) = F(γ′R)` iff `γR = ±γ′R` (by
+(i)) iff `γ = ±γ′` (scalar multiplication by `R ≠ O` is injective, §3.1).
+On secp256k1 `p < 2q`; the extra fold event has probability at most
+`O((p−q)/q)`, approximately `2⁻¹²⁸`, and is absorbed into the statistical
+error/heuristic accounting below. No exact two-to-one claim is made after
+reduction. The Sage probe deliberately uses `p < N` toy fields, so its exact
+2-to-1 check concerns the no-fold case, not a proof about secp256k1's fold.
 
-(iii) *Consequence for `Φ`.* A collision `Φ(M,τ) = Φ(M′,τ′)` with
-`(M,τ) ≠ (M′,τ′)` decomposes as: `h(M) − h(M′) = F(γ′R)·τ′ − F(γR)·τ`.
-By (ii), the `F`-values on the right are independent of any algebraic
-manipulation the adversary performs beyond choosing `γ, γ′` as RO
-outputs; the right side is therefore as unstructured as the left. The
-adversary's generic options are: a birthday collision in `Φ` (cost
-`Θ(√q)`), a preimage of `Φ` at a fixed point (cost `O(q)`), or an RO
-collision/preimage inside `h` or the `γ`-hash themselves (birthday
-`Θ(√q)` / `O(q)`). No structural shortcut exists.
+(iii) *Consequence for `Φ`.* Conditioned on excluding the negligible fold
+event, a collision `Φ(M,τ) = Φ(M′,τ′)` with `(M,τ) ≠ (M′,τ′)` decomposes as:
+`h(M) − h(M′) = F(γ′R)·τ′ − F(γR)·τ`. By (ii), the `F`-values on the right
+are independent of any algebraic manipulation the adversary performs beyond
+choosing `γ, γ′` as RO outputs; the right side is therefore as unstructured
+as the left. The adversary's generic options are: a birthday collision in
+`Φ` (cost `Θ(√q)`), a preimage of `Φ` at a fixed point (cost `O(q)`), or an
+RO collision/preimage inside `h` or the `γ`-hash themselves (birthday
+`Θ(√q)` / `O(q)`). No structural shortcut is established by this argument;
+the random-function modeling remains G1, not a theorem.
 
-(iv) *The `F(P) = F(−P)` symmetry* doubles the effective collision
-probability of the `F`-component (each `r′` has two preimages
-`±γ`): a factor of 2 in the final advantage — a constant, not a
-structure. ∎
+(iv) *The `F(P) = F(−P)` symmetry* doubles the generic multiplicity of the
+`F`-component (two preimages `±γ`): a factor of 2 in the final advantage — a
+constant, not a structure. The reduction fold adds only the separately
+bounded rare event in (ii). ∎
 
 **Named heuristic (the one assumption in this lemma).** *F-uniformity:*
 the distribution of `F(P)` for uniform `P ∈ 𝔾` is taken to be uniform
@@ -843,11 +854,12 @@ adopting it costs the proof nothing the attack did not already concede.
 equation `y² = x³+7` over prime-order toy fields, `N` up to ~10⁶):
 a full-domain enumeration finds `Φ` statistically indistinguishable from
 a random function (colliding-pair ratio 1.0000 vs a same-size control);
-the 2-to-1 genericity lemma holds exactly; the F-distribution has
+the no-fold 2-to-1 genericity lemma holds exactly at the probe's `p < N`
+scales; the F-distribution has
 `N_eff/N = 0.500` (non-uniformity is a constant factor `√2`, not a
 structure); and fitted work-exponents for eight adversarial strategies —
 including all the degenerate `τ`-schedules of §8.2.5 — come out at
-0.47–0.50 (birthday) or 0.91–1.00 (preimage), while a Wagner 4-sum
+0.47–0.53 (birthday) or 0.97–1.00 (preimage), while a Wagner 4-sum
 positive control on the *affine* (constant-`r`, GS21) condition recovers
 the cube-root exponent 0.31, confirming the harness can detect
 sub-birthday structure when it exists. Small-scale evidence, not a proof;
@@ -1217,8 +1229,11 @@ interface and with the consumption state machine internalized (§1):
 * **Theorem U1 (target).** *Protocol OHM-ECDSA (SPEC §6–§9) securely
   realizes `ℱ_TECDSA` in the `(ℱ_GRO, ℱ_AUTH, ℱ_BC)`-hybrid, against
   static malicious adversaries corrupting `< T` of `n ≥ 2T−1` parties,
-  with identifiable abort.* Status: **framework set (this section);
-  simulator construction pending (U3)**.
+  with identifiable abort.* **UC status: framework set; the complete UC
+  simulator/realization proof is not claimed.** U3 supplies only the scoped
+  hybrid-argument-level KeyGen result below. The separate game-based U1
+  assembly is discussed in §§12–13 and must not be confused with this UC
+  target.
 * **Theorem U2 (unforgeability plug-in).** *No environment distinguishing
   real from ideal can forge an ECDSA signature under the ideal key except
   with `Adv_GS-EUF + ε_rerand`*, where the two terms are the
@@ -1645,8 +1660,9 @@ Independently of the Path A/B choice, the assembly verifies:
   the distribution is independent of `x*`* — only to *simulate it
   operationally*, and the former is what privacy claims.
 * **Identifiable abort end-to-end** — real-protocol property, unaffected.
-* **The UC-DKG theorem (U3)** — KeyGen is fully UC-secure as proved in
-  §11.
+* **The UC-DKG theorem (U3)** — KeyGen's deferred-content argument is proved
+  in §11 **at the hybrid-argument level**, with the `ℱ_BC` realization and
+  per-restart indexing items of §11.6 still outside that label.
 * **Unforgeability modulo the `ε′`-opening**: conditioned on the
   adversary obtaining `ε′` correctly (which is what an honest execution
   delivers), the plug-in (U2) gives the full bound. The obstruction is
@@ -1815,12 +1831,17 @@ the real protocol exposes anyway.
 *The assembly of §12 stands, with the obstruction of §12.2 now joined by
 a resolution path:*
 
-- **Proved unconditionally (no assumption beyond ECDLP-in-EC-GGM as
-  used by GS21):** correctness (C1), blame soundness and
-  framing-freeness (C3), uniformity with the bias bound (C4), the UC
-  DKG (U3), privacy (C2, statistical), identifiable abort end-to-end,
-  and the re-randomization analysis of §8.2 (proof sketch, all attack
-  cases analyzed).
+- **Proved within their stated scopes:** correctness (C1), blame soundness and
+  framing-freeness (C3), uniformity with the bias bound (C4), and
+  identifiable abort end-to-end. U3 is included only **at the
+  hybrid-argument level of §11**, with the §11.6 realization/indexing items
+  unchanged; overall UC realization is not claimed.
+- **Privacy (C2):** the prescribed-opening simulation is statistical, while
+  hiding of never-opened commitments is computational through L2. The complete
+  view is therefore not claimed to be perfectly faithful; its exact fidelity
+  statement includes the L2/AGM hop and the charged simulation errors.
+- **Experimental re-randomization:** §8.2 remains a proof sketch with G1 and
+  the model note. It is not listed as a proved theorem and remains default-off.
 - **Theorem U1 (game-based):** *OHM-ECDSA realizes `ℱ_TECDSA`
   (static corruptions, honest majority) in the EC-GGM+ROM, under the
   Groth–Shoup presignature-ECDSA assumption.* The proof is the U1
@@ -1843,6 +1864,6 @@ a resolution path:*
 external challenge for the adversary's forgery to count (a forgery
 under the reduction's own key is meaningless), and the algebraic
 representation extracts the adversary's algebraics, not the challenge.
-The L-AFL route keeps the challenge embedded *and* makes the
+The corrected §13 trapdoor route keeps the challenge embedded *and* makes the
 key-involving openings computable — which is the precise shape the
 obstruction demanded.

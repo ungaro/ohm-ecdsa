@@ -1,8 +1,8 @@
 # ohm-ecdsa-demo-evm
 
 > **UNAUDITED RESEARCH CODE — TESTNET / FAKE FUNDS ONLY.**
-> The OHM-ECDSA protocol is an unreviewed draft (see `SPEC.md` §13 at the
-> repo root); this demo exists to prove the "threshold signature →
+> The OHM-ECDSA protocol is an unreviewed draft (see
+> [`SPEC.md`](../SPEC.md) §13 at the repo root); this demo exists to prove the "threshold signature →
 > on-chain-verifiable EVM signature" path end to end. **Never** point it
 > at mainnet, **never** use it with real assets, **never** reuse its
 > deterministic committee seed anywhere value lives.
@@ -68,7 +68,7 @@ mesh keygen + one presign (setup — they warm the stores) but still
 never sign.
 
 **Why a new address**: the M2 sim committee key was burned in the
-k-reuse incident above. The mesh committee starts fresh — fund it
+k-reuse incident documented below. The mesh committee starts fresh — fund it
 separately.
 
 ```sh

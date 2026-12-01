@@ -68,7 +68,7 @@ function renderTriples() {
   const t = arc.triples;
   const sabotaged = tamper && FAULT_PHASE[tamper.fault] === 'triples';
   return `
-    ${checkLine('dleq', `Chaum–Pedersen DLEQ product proofs (T3, §7.3)${sabotaged ? ` — P${tamper.blamed[0]}'s proof FAILED` : ' — all verified'}`)}
+    ${checkLine('dleq', `Chaum–Pedersen DLEQ product proofs (T3, §4.4/§7.2)${sabotaged ? ` — P${tamper.blamed[0]}'s proof FAILED` : ' — all verified'}`)}
     ${checkLine('mult', 'recombined identity a·b == c at the commitments')}
     ${hexRow('A[a] (A₀)', t.ca[0])}
     ${hexRow('A[b] (A₀)', t.cb[0])}

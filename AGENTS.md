@@ -89,9 +89,13 @@ Protocol properties:
   commit-then-reveal Pedersen DKG, Beaver triples, Chaum–Pedersen DLEQ
   proofs. No Paillier, no OT, no range proofs, no class groups.
 
-`SPEC.md` is the authoritative protocol specification; `README.md` has
-status and usage. Module doc comments cite the relevant SPEC sections —
-keep those citations accurate when changing code.
+`SPEC.md` is the authoritative protocol specification; `README.md` is the
+project/reviewer navigation hub, and `docs/README.md` is the documentation
+index and external-review reading order. `docs/ARCHITECTURE.md` carries the
+implementation/module overview; `docs/USE_CASES.md` carries the informative
+comparison/deployment material; `proofs/README.md` is the extraction-package
+guide. Module doc comments cite the relevant SPEC sections — keep those
+citations accurate when changing code.
 
 ## Technology stack
 
@@ -319,6 +323,9 @@ with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
   sane value: `frames_sent`/`frames_received` > 0, `sessions_completed`
   ≥ 3, `store_consumed` 1, the `#` header + `name value` format parsed
   line-by-line — plus the `MetricsReporter` interval/final blocks).
+- `cd docs/paper && latexmk -pdf main.tex` — rebuild the typeset paper after
+  changing `main.tex`; `main.pdf` is committed, auxiliary TeX outputs are
+  gitignored. `docs/paper/OHM-ECDSA.md` is the parallel Markdown source.
 - `cargo run -p ohm-ecdsa-node -- spawn-demo [--cheat-node K --cheat C]
   [--seeded] [--persist] [--tls] [--ki] [--factory N] [--pool-ttl SECS] [--restart] [--delay-ms D]
   [--soak SECS] [--fault-rate P] [--restart-every SECS] [--seed S] [--soak-stats-every S]
@@ -386,8 +393,9 @@ with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
   plot, per-share Feldman badges verified in Rust, t-of-n
   reconstruction, cheat toggle firing the commitment check (the
   identifiable-abort intuition), and the real `run_keygen` card;
-  `node smoke.mjs` is its 15-assertion smoke test. F2 (protocol-arc
-  page) and F3 (three.js live-demo page) are roadmap.
+  `node smoke.mjs` runs the 30-assertion wasm smoke test. F2 (protocol-arc
+  page with per-phase figures + sabotage) and F3 (three.js live-demo page with
+  the Sepolia/Plume record) are done; see `frontend/README.md`.
 - `cd demo-evm && cargo test` / `cargo run` — the EVM testnet demo
   (workspace-EXCLUDED like `fuzz/`, own `Cargo.toml`/`Cargo.lock`; deps
   beyond the core + node: `tiny-keccak`, `ureq` 2.12.1). Two drivers
@@ -401,8 +409,8 @@ with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
   keccak sighash via the node crate's `sign_stored_scalar` — the
   pre-hashed-message variants added for this demo; idempotence via
   deterministic keygen + on-disk monotonic id counters). Endpoint via
-  `OHM_DEMO_RPC_URL` only (never committed); two live Sepolia transfers
-  confirmed on-chain. Plume testnet (`--chain-id 98867`) is wired.
+  `OHM_DEMO_RPC_URL` only (never committed); five successful live transfers
+  are recorded across Sepolia and Plume testnet (`--chain-id 98867`).
   See `demo-evm/README.md` and runbook §9.
 - `cargo run --example NAME` — narrative examples (living documentation,
   deterministic `sim::make_rngs` seeds, every signature k256-verified):

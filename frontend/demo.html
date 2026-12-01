@@ -20,11 +20,10 @@
   </nav>
   <p class="pitch">
     Three real per-node drivers, one threshold key, five testnet
-    transactions. Below: the mesh reenacting its own round structure,
+    transactions. Below: the mesh reenacting its own round structure and
     the on-chain record with live balances and receipt statuses (fetched
-    in your browser from public keyless endpoints), and the timeline of
-    what went wrong and what it taught — including the day a dry run
-    nearly cost a committee its key.
+    in your browser from public keyless endpoints). Every broadcast used a
+    fresh single-use presignature and recovered to the committee address.
   </p>
 </header>
 
@@ -64,7 +63,7 @@
   <p class="chain-split">Five transactions, two chains:
     <span class="chain-badge sepolia">4 × Sepolia</span>
     <span class="chain-badge plume">1 × Plume testnet</span> —
-    every one threshold-signed and ecrecover-verified on-chain.</p>
+    every one ecrecover-checked before broadcast and confirmed status 1 on-chain.</p>
   <div id="balances" class="balances"></div>
   <div id="tx-cards" class="tx-cards"></div>
 </section>

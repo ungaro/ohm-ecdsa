@@ -33,11 +33,11 @@ counted in `Φ`-evaluations (= RO budget `q_H`).
 
 **Experiments.**
 
-- *Aux checks* — the 2-to-1 genericity lemma (§8.2.6(ii), a theorem, so
-  it must hold exactly; a failure means the harness is broken) and the
-  F-distribution itself: support, statistical distance, χ², and the
-  effective output-space size `N_eff = 1/Σp_v²`, the quantity that
-  actually enters the birthday bound.
+- *Aux checks* — the 2-to-1 genericity lemma in the probe's `p < N`
+  no-fold model (§8.2.6(ii), a theorem there, so it must hold exactly; a
+  failure means the harness is broken) and the F-distribution itself:
+  support, statistical distance, χ², and the effective output-space size
+  `N_eff = 1/Σp_v²`, the quantity that actually enters the birthday bound.
 - *Exact table* (smallest field) — `Φ` enumerated over its full
   `N²`-point domain; collision statistics compared against a same-size
   random-function control.
@@ -75,8 +75,10 @@ Four-prime ladder, `N` from 613 to 999,907. Verbatim fitted exponents
 
 Auxiliary results:
 
-- 2-to-1 lemma: exact at every scale (max multiplicity 2, image exactly
-  `(N−1)/2`).
+- 2-to-1 lemma: exact at every probe scale (max multiplicity 2, image exactly
+  `(N−1)/2`). The probe deliberately chooses `p < N`, so this exact statement
+  does not include secp256k1's rare x-coordinate reduction fold; the proof
+  document states that distinction explicitly.
 - F-distribution: `N_eff/N = 0.500` at every scale — F is *not* uniform
   (support on half the field, SD 0.5), but the non-uniformity is a
   constant `√2` factor in work, not a structure. This is the quantitative

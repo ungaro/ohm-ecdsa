@@ -1,9 +1,12 @@
 # ohm-ecdsa-node — reference transport for OHM-ECDSA
 
 > **Unaudited research code. Do NOT secure real assets with it.** See
-> `SPEC.md` §13 for the full disclaimers; everything the core crate says
-> about being a reference implementation of an unreviewed protocol draft
-> applies here doubly — this crate adds a *network* to it.
+> [`SPEC.md`](../SPEC.md) §13 for the full disclaimers; everything the core
+> crate says about being a reference implementation of an unreviewed protocol
+> draft applies here doubly — this crate adds a *network* to it.
+
+For the repository-wide reviewer reading order and assurance boundaries, see
+[`docs/README.md`](../docs/README.md).
 
 This crate runs the OHM-ECDSA protocol between **separate OS processes
 over real TCP**. Each party runs as its own process holding only its own
@@ -232,8 +235,9 @@ offending message + public commitments). Store rollback is *detected*
 `0600`; records at rest are AEAD-encrypted under a per-node storage key
 (env/file/KMS-command resolution); key material is `mlock`-pinned where
 the OS allows (fail-open with a loud warning otherwise); the core erases
-secrets with `zeroize` (compiler-fenced). 193 tests pass, including
-process-level tests that spawn real child processes.
+secrets with `zeroize` (compiler-fenced). The node crate has 110 tests; the
+full workspace has 233, including process-level tests that spawn real child
+processes.
 
 **What this crate is NOT (yet).**
 
@@ -253,9 +257,9 @@ process-level tests that spawn real child processes.
   openings and signing only.
 - No clean SIGINT handling (use `Node::shutdown` programmatically), no
   `mlock` guarantee (fail-open), no wear leveling ("secure erase" means
-  removed from service, not provably overwritten), no wire-format
-  version negotiation, no SIG-equivalent of per-message non-repudiation
-  for the key-independent mode's pool production.
+  removed from service, not provably overwritten), and no wire-format version
+  negotiation. KI pool production remains in-memory, with no KI restart
+  wrapper or robust KI pool-production driver.
 - Not audited. Localhost-scale reference and test scaffolding.
 
 ## Configuration reference
@@ -264,10 +268,10 @@ Node CLI: `node --identity FILE --committee FILE --bind ADDR --peers
 id@addr,...` plus optional flags: `--tls CERT KEY --pinned DIR` (mTLS),
 `--factory N` (background pool target), `--pool-ttl SECS` (pool expiry),
 `--data-dir DIR` (durable store + archive), `--restart` (robust +
-expel-and-restart drivers), `--ki` (key-independent mode), `--persist`,
-`--metrics FILE`, `--seeded` (demo fallback), `--allow-unverified-store`
-(dev escape hatch for store-integrity failures — never in production),
-`--soak SECS`.
+expel-and-restart drivers), `--ki` (key-independent mode),
+`--metrics-file PATH`, `--seeded` (demo fallback), `--allow-unverified-store`
+(dev escape hatch for store-integrity failures — never in production), and
+`--soak` (stdin-driven soak worker; `spawn-demo --soak SECS` owns the duration).
 
 Environment: `OHM_STORAGE_KEY` (hex storage key),
 `OHM_STORAGE_KEY_FILE` (path), `OHM_STORAGE_KEY_CMD` (KMS helper
@@ -296,8 +300,9 @@ cargo test --workspace        # everything: core + node
 cargo test -p ohm-ecdsa-node  # node only
 ```
 
-193 tests total: unit, thread-level integration (strict per-node key
-separation), and process-level suites that spawn real child processes —
+233 tests workspace-wide (123 core + 110 node): unit, thread-level integration
+(strict per-node key separation), and process-level suites that spawn real
+child processes —
 honest arcs, cheater identification in every phase, robust and restart
 paths, TLS, persistence and rollback detection, ceremony validation,
 resilience, pool management, and the signed-echo consistency regression
