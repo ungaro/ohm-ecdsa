@@ -143,10 +143,13 @@ Tests corroborate behavior; they do not discharge proof obligations.
   mathematical model, not Rust implementation equivalence or computational
   reductions; see `formal/PROOF.md` for the theorem-by-theorem explanation and
   `formal/README.md` for build instructions.
-- **Rust→Lean extraction spike** — `hax.toml` + `proofs/`: extracted
-  `sign_share` is proved equal to `m·u + r·z` under an explicit `ZMod q` model
-  of k256 scalar addition/multiplication. This is not full implementation or
-  k256-internal equivalence; see `formal/RUST_REFINEMENT.md`.
+- **Rust→Lean extraction track** — `hax.toml` + `proofs/`: extracted
+  `sign_share` is proved equal to `m·u + r·z`, and extracted
+  `lagrange_coeffs_at` is proved to return the explicit finite-product
+  coefficient vector for distinct parties; the zero-denominator outer body is
+  proved to panic. These use explicit `ZMod q` models of k256 scalar operations.
+  This is not full implementation or k256-internal equivalence; see
+  `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity
   heuristic behind the re-randomization lemma; results and

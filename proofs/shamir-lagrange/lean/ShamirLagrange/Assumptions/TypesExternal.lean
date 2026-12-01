@@ -5,6 +5,9 @@
 module
 public import Aeneas
 public import CoreModels
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.Field.ZMod
+public import ShamirLagrange.Assumptions.Secp256k1Primality
 @[expose] public section
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
@@ -23,4 +26,24 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
+
+/-- secp256k1 scalar modulus used by the external-primitive model. -/
+def k256.arithmetic.scalar.modulus : ℕ :=
+  0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+/-- The scalar modulus is prime by the same kernel-checked Lucas certificate
+used in the main formal development. -/
+theorem k256.arithmetic.scalar.modulus_prime : Nat.Prime k256.arithmetic.scalar.modulus :=
+  OhmEcdsa.secp256k1Prime_fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
+
+instance : Fact (Nat.Prime k256.arithmetic.scalar.modulus) :=
+  ⟨k256.arithmetic.scalar.modulus_prime⟩
+
+/-- Mathematical model of `k256::Scalar`. This models the primitive contract;
+it does not verify k256's implementation. -/
+abbrev k256.arithmetic.scalar.Scalar := ZMod k256.arithmetic.scalar.modulus
+
+/-- `subtle::CtOption<T>` is mathematically an option. Its constant-time
+representation and selection operations remain inside the primitive boundary. -/
+abbrev subtle.core.option.Option.CtOption (T : Type _) := core.option.Option T
 

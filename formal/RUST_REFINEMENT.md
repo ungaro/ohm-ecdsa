@@ -24,20 +24,37 @@ Each package pins its own Lean, Aeneas, hax-lean, and Mathlib revisions. Build
 with `lake exe cache get` followed by `lake build` in the generated package.
 Local tool installations and caches belong under the gitignored `.tools/`.
 
-## Current checked result
+## Current checked results
 
 The `sign-share` package proves `ohm_ecdsa.sign_share_correct`: the extracted
 Rust function returns the original party index and exactly
-`signShareSpec m r u z = m·u + r·z`. Its `#print axioms` output contains only
-`propext`, `Classical.choice`, and `Quot.sound`.
+`signShareSpec m r u z = m·u + r·z`. The proof is in
+`proofs/sign-share/lean/SignShare/Verification/ProofObligations.lean`.
 
-The proof is in
-`proofs/sign-share/lean/SignShare/Verification/ProofObligations.lean`. The
-handwritten external model identifies scalars with `ZMod q` and models Rust
-scalar addition/multiplication by the corresponding ring operations. This is a
-proof about the extracted Rust control flow **relative to that k256 contract**,
-not a verification of k256 itself. The Shamir scenario is currently extracted
-but not yet proved.
+The `shamir-lagrange` package proves:
+
+- `inner_loop_spec` and `outer_loop_spec`: the extracted nested loops compute
+  the explicit numerator/denominator products and ordered coefficient vector;
+- `denominator_ne_zero_of_nodup`: distinct party identifiers and an in-range
+  selected position make the denominator nonzero;
+- `lagrange_coeffs_at_correct`: for a nodup party slice, the extracted Rust
+  function returns exactly `coefficientVector x parties.val`;
+- `outer_body_zero_denominator_panics`: a zero inner denominator follows the
+  extracted `Option.expect` failure path and returns `Error.panic`.
+
+These results are in
+`proofs/shamir-lagrange/lean/ShamirLagrange/Verification/ProofObligations.lean`.
+The list-indexed `lagrangeCoefficient` mirrors the explicit finite-product
+specification in the main `OhmEcdsa/Shamir.lean` development. The generated
+package has a separate Lean toolchain and does not import that package, so no
+direct cross-package equality theorem is claimed.
+
+Both external models identify scalars with `ZMod q`; Shamir also models integer
+conversion, subtraction, inversion, and `CtOption` mathematically. These are
+proofs about extracted Rust control flow **relative to the k256 contract**, not
+verification of k256 itself. The checked `sign_share`,
+`lagrange_coeffs_at_correct`, and zero-denominator theorems report only
+`propext`, `Classical.choice`, and `Quot.sound` from `#print axioms`.
 
 ## Trusted boundary
 
@@ -48,14 +65,16 @@ must remain explicit in any resulting theorem:
 - hax/Charon/Aeneas translation and their models of Rust core/std;
 - `k256` scalar and curve operations, until those external primitives are
   separately verified;
-- panic freedom, which requires proofs beyond successful extraction;
+- panic freedom beyond the proved nodup success case and zero-denominator outer
+  body failure case; other functions and failure sources need separate proofs;
 - randomness, erasure, side-channel resistance, and persistent/network behavior,
   which are outside these functional formulas.
 
-The initial proof goal is deliberately narrow: extracted `sign_share` returns a
-share whose scalar is `signShare m r u z`. The Shamir goal is larger because the
-extracted nested loops must also be shown equivalent to the explicit finite
-products and to handle the zero-denominator panic correctly.
+The checked goals are deliberately narrow: extracted `sign_share` returns a
+share whose scalar is `signShare m r u z`, and extracted `lagrange_coeffs_at`
+returns the explicit finite-product coefficients for distinct parties. The
+zero-denominator theorem covers the outer body only; it is not yet a top-level
+partial-correctness theorem for every duplicate-party input.
 
 No full-crate, `k256`-internal, node-transport, or compiled-code equivalence is
 claimed by this spike.
