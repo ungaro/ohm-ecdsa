@@ -40,7 +40,11 @@ The `shamir-lagrange` package proves:
 - `lagrange_coeffs_at_correct`: for a nodup party slice, the extracted Rust
   function returns exactly `coefficientVector x parties.val`;
 - `outer_body_zero_denominator_panics`: a zero inner denominator follows the
-  extracted `Option.expect` failure path and returns `Error.panic`.
+  extracted `Option.expect` failure path and returns `Error.panic`;
+- `outer_loop_panics_of_repeated`: the outer loop advances through earlier
+  distinct parties and propagates the panic from the first repeated party;
+- `lagrange_coeffs_at_panics_of_not_nodup`: every duplicate-party input returns
+  `Error.panic` at the top level.
 
 These results are in
 `proofs/shamir-lagrange/lean/ShamirLagrange/Verification/ProofObligations.lean`.
@@ -53,8 +57,9 @@ Both external models identify scalars with `ZMod q`; Shamir also models integer
 conversion, subtraction, inversion, and `CtOption` mathematically. These are
 proofs about extracted Rust control flow **relative to the k256 contract**, not
 verification of k256 itself. The checked `sign_share`,
-`lagrange_coeffs_at_correct`, and zero-denominator theorems report only
-`propext`, `Classical.choice`, and `Quot.sound` from `#print axioms`.
+`lagrange_coeffs_at_correct`, and `lagrange_coeffs_at_panics_of_not_nodup`
+theorems report only `propext`, `Classical.choice`, and `Quot.sound` from
+`#print axioms`.
 
 ## Trusted boundary
 
@@ -65,16 +70,17 @@ must remain explicit in any resulting theorem:
 - hax/Charon/Aeneas translation and their models of Rust core/std;
 - `k256` scalar and curve operations, until those external primitives are
   separately verified;
-- panic freedom beyond the proved nodup success case and zero-denominator outer
-  body failure case; other functions and failure sources need separate proofs;
+- panic freedom beyond the proved `lagrange_coeffs_at` nodup success and
+  duplicate-input failure cases; other functions and failure sources need
+  separate proofs;
 - randomness, erasure, side-channel resistance, and persistent/network behavior,
   which are outside these functional formulas.
 
 The checked goals are deliberately narrow: extracted `sign_share` returns a
 share whose scalar is `signShare m r u z`, and extracted `lagrange_coeffs_at`
-returns the explicit finite-product coefficients for distinct parties. The
-zero-denominator theorem covers the outer body only; it is not yet a top-level
-partial-correctness theorem for every duplicate-party input.
+returns the explicit finite-product coefficients for distinct parties or panics
+for every duplicate-party input. Together the two Shamir theorems cover both
+cases of the party-list uniqueness split, within the external primitive model.
 
 No full-crate, `k256`-internal, node-transport, or compiled-code equivalence is
 claimed by this spike.

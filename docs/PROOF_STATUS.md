@@ -146,8 +146,9 @@ Tests corroborate behavior; they do not discharge proof obligations.
 - **Rust→Lean extraction track** — `hax.toml` + `proofs/`: extracted
   `sign_share` is proved equal to `m·u + r·z`, and extracted
   `lagrange_coeffs_at` is proved to return the explicit finite-product
-  coefficient vector for distinct parties; the zero-denominator outer body is
-  proved to panic. These use explicit `ZMod q` models of k256 scalar operations.
+  coefficient vector for distinct parties, and every duplicate-party input is
+  proved to panic at the top level. These use explicit `ZMod q` models of k256
+  scalar operations.
   This is not full implementation or k256-internal equivalence; see
   `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few

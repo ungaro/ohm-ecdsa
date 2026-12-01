@@ -445,7 +445,272 @@ theorem outer_body_zero_denominator_panics
   funext o
   exact o.elim
 
+/-- A finite sequence of decreasing continuation steps followed by a panic
+propagates that panic through an extracted Aeneas loop. -/
+theorem loop_panics_of_decreasing
+    {α β : Type _} (measure : α → Nat) (inv : α → Prop)
+    (body : α → RustM (ControlFlow α β)) (state : α)
+    (hbody : ∀ s, inv s →
+      body s = fail Error.panic ∨
+      ∃ s', body s = ok (cont s') ∧ inv s' ∧ measure s' < measure s)
+    (hinv : inv state) :
+    loop body state = fail Error.panic := by
+  induction hmeasure : measure state using Nat.strong_induction_on generalizing state with
+  | h n ih =>
+    unfold loop
+    rcases hbody state hinv with hfail | ⟨next, hnext, hnextinv, hdecr⟩
+    · rw [hfail]
+      simp [Aeneas.Std.bind, RustM.fail]
+      congr 1
+      funext o
+      exact o.elim
+    · rw [hnext]
+      simp only [Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+      exact ih (measure next) (by omega) next hnextinv rfl
+
+/-- Position `i` holds a party identifier that also occurs at another position. -/
+def repeatedPartyAt (parties : List Std.Usize) (i : Nat) : Prop :=
+  ∃ j : Nat, ∃ (_ : j < parties.length), ∃ (_ : i < parties.length),
+    i ≠ j ∧ parties[i] = parties[j]
+
+/-- A repeated party at a non-skipped position makes the denominator product
+zero, even if earlier factors in that product are nonzero. -/
+theorem denominatorFrom_eq_zero_of_repeated
+    (i k n : Nat) (xi : k256.arithmetic.scalar.Scalar)
+    (parties : List Std.Usize) (hn : n < parties.length)
+    (hne : k + n ≠ i) (heq : xi = partyScalar parties[n]) :
+    denominatorFrom i k xi parties = 0 := by
+  induction parties generalizing k n with
+  | nil => simp at hn
+  | cons p ps ih =>
+    cases n with
+    | zero =>
+      have hki : k ≠ i := by simpa using hne
+      simp [denominatorFrom, hki, heq]
+    | succ n =>
+      have hn' : n < ps.length := by simpa using hn
+      have hne' : k + 1 + n ≠ i := by
+        intro heq'
+        apply hne
+        omega
+      have heq' : xi = partyScalar ps[n] := by simpa using heq
+      simp [denominatorFrom, ih (k + 1) n hn' hne' heq']
+
+/-- The full denominator for a repeated selected party is zero. -/
+theorem denominator_eq_zero_of_repeatedPartyAt
+    (parties : List Std.Usize) (i : Nat) (p : Std.Usize)
+    (hp : partyAt parties i = p) (hrep : repeatedPartyAt parties i) :
+    denominatorFrom i 0 (partyScalar p) parties = 0 := by
+  rcases hrep with ⟨j, hj, hi, hij, heq⟩
+  apply denominatorFrom_eq_zero_of_repeated i 0 j (partyScalar p) parties hj (by omega)
+  have hpi : parties[i] = p := by
+    unfold partyAt at hp
+    rw [List.getD_eq_getElem _ _ hi] at hp
+    exact hp
+  rw [hpi] at heq
+  exact congrArg partyScalar heq
+
+/-- State needed to advance the extracted outer loop to a repeated party. No
+uniqueness assumption is made about the prefix that has already been visited. -/
+def outerPanicInvariant (parties : List Std.Usize)
+    (state : (core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter Std.Usize)) ×
+      alloc.vec.Vec k256.arithmetic.scalar.Scalar) : Prop :=
+  state.1.count.val ≤ parties.length ∧
+  state.1.iter.val = parties.drop state.1.count.val ∧
+  state.2.val.length = state.1.count.val ∧
+  ∃ i, state.1.count.val ≤ i ∧ repeatedPartyAt parties i
+
+/-- The extracted outer loop panics whenever a repeated party occurs at the
+current position or later. Earlier distinct parties are processed normally. -/
+theorem outer_loop_panics_of_repeated
+    (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter Std.Usize))
+    (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
+    (out : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+    (hstate : outerPanicInvariant parties.val (iter, out)) :
+    primitives.shamir.lagrange_coeffs_at_loop0 iter x parties out = fail Error.panic := by
+  unfold primitives.shamir.lagrange_coeffs_at_loop0
+  refine loop_panics_of_decreasing (fun s => s.1.iter.val.length)
+    (outerPanicInvariant parties.val)
+    (fun state => primitives.shamir.lagrange_coeffs_at_loop0.body x parties state.1 state.2)
+    (iter, out) ?_ hstate
+  intro state hstate
+  rcases state with ⟨⟨remaining, count⟩, outputs⟩
+  simp only [outerPanicInvariant] at hstate
+  rcases hstate with ⟨hcountle, hiter, houtlen, bad, hbadge, hbad⟩
+  cases hlist : remaining.val with
+  | nil =>
+    have hdropNil : parties.val.drop count.val = [] := hiter.symm.trans hlist
+    have hcountlen : count.val = parties.val.length := by
+      have hlength := congrArg List.length hdropNil
+      simp [List.length_drop] at hlength
+      omega
+    rcases hbad with ⟨j, hj, hi, hij, heq⟩
+    omega
+  | cons p ps =>
+    have hdropCons : parties.val.drop count.val = p :: ps := hiter.symm.trans hlist
+    have hlen : count.val < parties.val.length := by
+      have hlength := congrArg List.length hdropCons
+      simp [List.length_drop] at hlength
+      omega
+    have hp : partyAt parties.val count.val = p := by
+      have hhead := congrArg (fun l => l.head?) hdropCons
+      simp only [List.head?_cons] at hhead
+      rw [partyAt, List.getD_eq_getElem _ _ hlen]
+      have hget : (parties.val.drop count.val)[0]'(by simp [hdropCons]) = p := by
+        simp [hdropCons]
+      simpa using hget
+    have hcount : count.val + 1 < 2 ^ UScalarTy.Usize.numBits := by
+      have h := parties.property
+      scalar_tac
+    by_cases hcurrent : repeatedPartyAt parties.val count.val
+    · have hden0 : denominatorFrom count.val 0 (partyScalar p) parties.val = 0 :=
+        denominator_eq_zero_of_repeatedPartyAt parties.val count.val p hp hcurrent
+      have hinnerSpec := inner_loop_spec
+        ({ iter := parties, count := 0#usize } :
+          core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter Std.Usize))
+        x count (partyScalar p) 1 1 (by simp)
+      obtain ⟨pair, hinner, hpair⟩ :=
+        Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hinnerSpec)
+      rcases pair with ⟨num, den⟩
+      rcases hpair with ⟨hnum, hden⟩
+      simp only [one_mul] at hnum hden
+      have hden' : den = 0 := hden.trans hden0
+      have hinner' : primitives.shamir.lagrange_coeffs_at_loop0_loop0
+          { iter := parties, count := 0#usize } x count (partyScalar p) 1 1 = ok (num, 0) := by
+        simpa [hden'] using hinner
+      exact Or.inl (outer_body_zero_denominator_panics x parties remaining count outputs p ps num
+        hlist hcount hinner')
+    · have hden : denominatorFrom count.val 0 (partyScalar p) parties.val ≠ 0 := by
+        apply denominatorFrom_ne_zero
+        intro n hn hne heq
+        apply hcurrent
+        refine ⟨n, hn, hlen, by omega, ?_⟩
+        have hpi : parties.val[count.val] = p := by
+          unfold partyAt at hp
+          rw [List.getD_eq_getElem _ _ hlen] at hp
+          exact hp
+        exact hpi.trans (partyScalar_injective heq)
+      have hbadnext : count.val + 1 ≤ bad := by
+        have hne : bad ≠ count.val := by
+          intro heq
+          subst bad
+          exact hcurrent hbad
+        omega
+      have haddSpec := Usize.add_bv_spec (x := count) (y := 1#usize) (by scalar_tac)
+      obtain ⟨count1, hadd, hcount1⟩ :=
+        Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen haddSpec)
+      have hcount1val : count1.val = count.val + 1 := by simpa using hcount1.1
+      have hps : ps.length ≤ Usize.max := by
+        have h := remaining.property
+        simp [hlist] at h
+        omega
+      let tail : Slice Std.Usize := Slice.from ps hps
+      have hinnerSpec := inner_loop_spec
+        ({ iter := parties, count := 0#usize } :
+          core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter Std.Usize))
+        x count (partyScalar p) 1 1 (by simp)
+      obtain ⟨pair, hinner, hpair⟩ :=
+        Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hinnerSpec)
+      rcases pair with ⟨num, den⟩
+      rcases hpair with ⟨hnum, hden'⟩
+      simp only [one_mul] at hnum hden'
+      subst num
+      subst den
+      let coefficient : k256.arithmetic.scalar.Scalar :=
+        numeratorFrom count.val 0 x parties.val *
+          (denominatorFrom count.val 0 (partyScalar p) parties.val)⁻¹
+      have houtBound : outputs.val.length < Usize.max := by
+        have h := parties.property
+        omega
+      have hextended : (outputs.val ++ [coefficient]).length ≤ Usize.max := by
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      let outputs1 : alloc.vec.Vec k256.arithmetic.scalar.Scalar :=
+        Slice.from (outputs.val ++ [coefficient]) hextended
+      have hpush : alloc.vec.Vec.push outputs coefficient = ok outputs1 := by
+        with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+          houtBound, outputs1]
+      have houtputs1 : outputs1.val = outputs.val ++ [coefficient] := by
+        simp [outputs1]
+      have hdropTail : parties.val.drop (count.val + 1) = ps := by
+        calc
+          parties.val.drop (count.val + 1) = (parties.val.drop count.val).drop 1 := by
+            rw [List.drop_drop]
+          _ = ps := by simp [hdropCons]
+      have hinner' : primitives.shamir.lagrange_coeffs_at_loop0_loop0
+          { iter := parties, count := 0#usize } x count (partyScalar p) 1 1 =
+          ok (numeratorFrom count.val 0 x parties.val,
+            denominatorFrom count.val 0 (partyScalar p) parties.val) := by
+        simpa using hinner
+      have hbody : primitives.shamir.lagrange_coeffs_at_loop0.body x parties
+          { iter := remaining, count := count } outputs =
+          ok (cont ({ iter := tail, count := count1 }, outputs1)) := by
+        have hfrom : k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from
+            (UScalar.cast .U64 p) = ok (partyScalar p) := by
+          simp [k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from,
+            partyScalar]
+        with_unfolding_all simp [primitives.shamir.lagrange_coeffs_at_loop0.body,
+          core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice,
+          core.iter.traits.iterator.Iterator.enumerate.default,
+          core.iter.adapters.enumerate.Enumerate.new,
+          k256.arithmetic.scalar.Scalar.ONE, k256.arithmetic.scalar.Scalar.invert,
+          subtle.core.option.Option.Insts.CoreConvertFromCtOption.from,
+          core.option.Option.expect,
+          k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul,
+          hadd, hlist, tail, Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+        with_unfolding_all simp [Aeneas.Std.lift, RustM.ok, hfrom, hinner', hden, hpush,
+          coefficient, Aeneas.Data.Coinductive.itree_ret_bind]
+      refine Or.inr ⟨({ iter := tail, count := count1 }, outputs1), hbody, ?_, ?_⟩
+      · simp only [outerPanicInvariant]
+        refine ⟨?_, ?_, ?_, bad, ?_, hbad⟩
+        · omega
+        · simpa [hcount1val, tail] using hdropTail.symm
+        · simp [houtputs1, houtlen, hcount1val]
+        · omega
+      · simp [tail]
+
+/-- A non-nodup list has a position whose party identifier occurs elsewhere. -/
+theorem exists_repeatedPartyAt_of_not_nodup (parties : List Std.Usize)
+    (huniq : ¬parties.Nodup) : ∃ i, repeatedPartyAt parties i := by
+  rw [List.nodup_iff_injective_getElem] at huniq
+  unfold Function.Injective at huniq
+  push Not at huniq
+  rcases huniq with ⟨i, j, heq, hij⟩
+  refine ⟨i.val, j.val, j.isLt, i.isLt, ?_, heq⟩
+  intro heqij
+  exact hij (Fin.ext heqij)
+
+/-- Top-level partial correctness on the failure side: every duplicate-party
+input reaches a zero denominator and returns Rust's panic error. -/
+theorem lagrange_coeffs_at_panics_of_not_nodup
+    (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
+    (huniq : ¬parties.val.Nodup) :
+    primitives.shamir.lagrange_coeffs_at x parties = fail Error.panic := by
+  obtain ⟨bad, hbad⟩ := exists_repeatedPartyAt_of_not_nodup parties.val huniq
+  let initIter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter Std.Usize) :=
+    { iter := parties, count := 0#usize }
+  let initOut : alloc.vec.Vec k256.arithmetic.scalar.Scalar :=
+    Slice.new k256.arithmetic.scalar.Scalar
+  have hstate : outerPanicInvariant parties.val (initIter, initOut) := by
+    refine ⟨?_, ?_, ?_, bad, ?_, hbad⟩
+    · simp [initIter]
+    · simp [initIter]
+    · simp [initIter, initOut]
+    · simp [initIter]
+  have hloop := outer_loop_panics_of_repeated initIter x parties initOut hstate
+  with_unfolding_all simp [primitives.shamir.lagrange_coeffs_at,
+    core.slice.Slice.len, rust_primitives.slice.slice_length,
+    alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+    core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice,
+    core.iter.traits.iterator.Iterator.enumerate.default,
+    core.iter.adapters.enumerate.Enumerate.new, hloop, initIter, initOut,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
 #print axioms lagrange_coeffs_at_correct
 #print axioms outer_body_zero_denominator_panics
+#print axioms lagrange_coeffs_at_panics_of_not_nodup
 
 end ohm_ecdsa
