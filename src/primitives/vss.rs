@@ -80,8 +80,16 @@ impl FeldmanCommitment {
 
     /// Commitment to a sharing whose constant term is shifted by `c`.
     pub fn add_const(&self, c: &Scalar) -> Self {
-        let mut points = self.points.clone();
-        points[0] = points[0] + ProjectivePoint::GENERATOR * c;
+        let mut points = Vec::with_capacity(self.points.len());
+        let mut first = true;
+        for p in &self.points {
+            if first {
+                points.push(*p + ProjectivePoint::GENERATOR * c);
+                first = false;
+            } else {
+                points.push(*p);
+            }
+        }
         Self { points }
     }
 

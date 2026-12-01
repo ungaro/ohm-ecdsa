@@ -27,33 +27,33 @@ set_option allowUnsafeReducibility true in
 attribute [local reducible] core.slice.iter.Iter rust_primitives.sequence.Seq Aeneas.Std.RustM Aeneas.Std.RustM.vis
 
 /-- Mathematical conversion of a machine-sized party identifier to a scalar. -/
-def partyScalar (p : Std.Usize) : k256.arithmetic.scalar.Scalar :=
+@[expose] def partyScalar (p : Std.Usize) : k256.arithmetic.scalar.Scalar :=
   (p.val : k256.arithmetic.scalar.Scalar)
 
 /-- Numerator product over positions `k, k+1, ...`, skipping position `i`. -/
-def numeratorFrom (i k : Nat) (x : k256.arithmetic.scalar.Scalar) :
+@[expose] def numeratorFrom (i k : Nat) (x : k256.arithmetic.scalar.Scalar) :
     List Std.Usize → k256.arithmetic.scalar.Scalar
   | [] => 1
   | p :: ps => (if k = i then 1 else x - partyScalar p) * numeratorFrom i (k + 1) x ps
 
 /-- Denominator product over positions `k, k+1, ...`, skipping position `i`. -/
-def denominatorFrom (i k : Nat) (xi : k256.arithmetic.scalar.Scalar) :
+@[expose] def denominatorFrom (i k : Nat) (xi : k256.arithmetic.scalar.Scalar) :
     List Std.Usize → k256.arithmetic.scalar.Scalar
   | [] => 1
   | p :: ps => (if k = i then 1 else xi - partyScalar p) * denominatorFrom i (k + 1) xi ps
 
 /-- The party identifier at a position, with an irrelevant out-of-range default. -/
-def partyAt (parties : List Std.Usize) (i : Nat) : Std.Usize :=
+@[expose] def partyAt (parties : List Std.Usize) (i : Nat) : Std.Usize :=
   parties.getD i 0#usize
 
 /-- The explicit nested-product coefficient implemented by the Rust loops. -/
-def lagrangeCoefficient (parties : List Std.Usize) (i : Nat)
+@[expose] def lagrangeCoefficient (parties : List Std.Usize) (i : Nat)
     (x : k256.arithmetic.scalar.Scalar) : k256.arithmetic.scalar.Scalar :=
   numeratorFrom i 0 x parties * (denominatorFrom i 0 (partyScalar (partyAt parties i)) parties)⁻¹
 
 /-- Output coefficients from absolute outer position `k`, retaining the full
 party list for every inner product. -/
-def coefficientsFrom (x : k256.arithmetic.scalar.Scalar)
+@[expose] def coefficientsFrom (x : k256.arithmetic.scalar.Scalar)
     (parties : List Std.Usize) (k : Nat) : List Std.Usize → List k256.arithmetic.scalar.Scalar
   | [] => []
   | p :: ps =>
@@ -62,7 +62,7 @@ def coefficientsFrom (x : k256.arithmetic.scalar.Scalar)
       coefficientsFrom x parties (k + 1) ps
 
 /-- All coefficients in their original order. -/
-def coefficientVector (x : k256.arithmetic.scalar.Scalar) (parties : List Std.Usize) :
+@[expose] def coefficientVector (x : k256.arithmetic.scalar.Scalar) (parties : List Std.Usize) :
     List k256.arithmetic.scalar.Scalar :=
   coefficientsFrom x parties 0 parties
 
@@ -710,7 +710,7 @@ theorem lagrange_coeffs_at_panics_of_not_nodup
     Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
 
 /-- Weighted sum over the zipped coefficient and share lists. -/
-def zipWeightedSum : List k256.arithmetic.scalar.Scalar →
+@[expose] def zipWeightedSum : List k256.arithmetic.scalar.Scalar →
     List k256.arithmetic.scalar.Scalar → k256.arithmetic.scalar.Scalar
   | [], _ => 0
   | _ :: _, [] => 0
@@ -802,7 +802,7 @@ theorem interpolation_loop_spec
       simp_all [interpolationLoopInvariant, zipWeightedSum, tail1, tail2, add_assoc]
 
 /-- Mathematical specification of interpolation at `x`. -/
-def interpolationSpec (x : k256.arithmetic.scalar.Scalar)
+@[expose] def interpolationSpec (x : k256.arithmetic.scalar.Scalar)
     (parties : List Std.Usize) (shares : List k256.arithmetic.scalar.Scalar) :
     k256.arithmetic.scalar.Scalar :=
   zipWeightedSum (coefficientVector x parties) shares

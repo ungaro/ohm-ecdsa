@@ -80,6 +80,107 @@ pub fn verify(
     *g1 * proof.z == proof.t1 + *x1 * c && *g2 * proof.z == proof.t2 + *x2 * c
 }
 
+/// Fiat–Shamir base state for batch-combination weights.
+fn batch_rho_base(
+    sid: &[u8],
+    prover: PartyId,
+    statements: &[(
+        ProjectivePoint,
+        ProjectivePoint,
+        ProjectivePoint,
+        ProjectivePoint,
+    )],
+    proofs: &[&DleqProof],
+) -> Sha256 {
+    let mut base = Sha256::new();
+    base.update(tags::DLEQ_BATCH_RHO);
+    base.update(sid);
+    base.update((prover as u64).to_be_bytes());
+    for ((g1, x1, g2, x2), p) in statements.iter().zip(proofs) {
+        for pt in [g1, x1, g2, x2, &p.t1, &p.t2] {
+            base.update(pt.to_affine().to_encoded_point(true).as_bytes());
+        }
+        base.update(p.z.to_bytes());
+    }
+    base
+}
+
+/// Derive one batch-combination weight from the bound batch transcript.
+fn batch_rho(base: &Sha256, b: usize) -> Scalar {
+    let mut h = base.clone();
+    h.update((b as u64).to_be_bytes());
+    scalar_from_digest(&h.finalize())
+}
+
+/// Construct the six weighted terms for one proof in the two linear combinations.
+#[allow(clippy::too_many_arguments)]
+fn batch_entry(
+    sid: &[u8],
+    tag: &[u8],
+    base: Sha256,
+    b: usize,
+    statement: &(
+        ProjectivePoint,
+        ProjectivePoint,
+        ProjectivePoint,
+        ProjectivePoint,
+    ),
+    proof: &DleqProof,
+) -> (
+    (ProjectivePoint, Scalar),
+    (ProjectivePoint, Scalar),
+    (ProjectivePoint, Scalar),
+    (ProjectivePoint, Scalar),
+    (ProjectivePoint, Scalar),
+    (ProjectivePoint, Scalar),
+) {
+    let (g1, x1, g2, x2) = *statement;
+    let t1 = proof.t1;
+    let t2 = proof.t2;
+    let z = proof.z;
+    let c = challenge(sid, tag, &g1, &x1, &g2, &x2, &t1, &t2);
+    let rho = batch_rho(&base, b);
+    (
+        (g1, rho * z),
+        (t1, -rho),
+        (x1, -rho * c),
+        (g2, rho * z),
+        (t2, -rho),
+        (x2, -rho * c),
+    )
+}
+
+/// Build the two linear-combination vectors for a complete batch.
+fn batch_equations(
+    sid: &[u8],
+    tag: &[u8],
+    prover: PartyId,
+    statements: &[(
+        ProjectivePoint,
+        ProjectivePoint,
+        ProjectivePoint,
+        ProjectivePoint,
+    )],
+    proofs: &[&DleqProof],
+) -> (
+    Vec<(ProjectivePoint, Scalar)>,
+    Vec<(ProjectivePoint, Scalar)>,
+) {
+    let base = batch_rho_base(sid, prover, statements, proofs);
+    let mut eq1: Vec<(ProjectivePoint, Scalar)> = Vec::with_capacity(3 * proofs.len());
+    let mut eq2: Vec<(ProjectivePoint, Scalar)> = Vec::with_capacity(3 * proofs.len());
+    for (b, (statement, p)) in statements.iter().zip(proofs).enumerate() {
+        let (a1, a2, a3, b1, b2, b3) = batch_entry(sid, tag, base.clone(), b, statement, p);
+        eq1.push(a1);
+        eq1.push(a2);
+        eq1.push(a3);
+        eq2.push(b1);
+        eq2.push(b2);
+        eq2.push(b3);
+    }
+    (eq1, eq2)
+}
+
 /// Verify `proofs.len()` DLEQ proofs from ONE prover AGGREGATELY (SPEC
 /// §7.3, "batch proof verification"). `statements[b]` is the public
 /// `(g1, x1, g2, x2)` of proof `b`. Instead of checking each
@@ -119,32 +220,7 @@ pub fn verify_batch(
     if statements.len() != proofs.len() {
         return false;
     }
-    // ρ derivation base hash: tag' ‖ sid ‖ prover ‖ full batch transcript.
-    let mut base = Sha256::new();
-    base.update(tags::DLEQ_BATCH_RHO);
-    base.update(sid);
-    base.update((prover as u64).to_be_bytes());
-    for ((g1, x1, g2, x2), p) in statements.iter().zip(proofs) {
-        for pt in [g1, x1, g2, x2, &p.t1, &p.t2] {
-            base.update(pt.to_affine().to_encoded_point(true).as_bytes());
-        }
-        base.update(p.z.to_bytes());
-    }
-    let mut eq1: Vec<(ProjectivePoint, Scalar)> = Vec::with_capacity(3 * proofs.len());
-    let mut eq2: Vec<(ProjectivePoint, Scalar)> = Vec::with_capacity(3 * proofs.len());
-    for (b, ((g1, x1, g2, x2), p)) in statements.iter().zip(proofs).enumerate() {
-        let c = challenge(sid, tag, g1, x1, g2, x2, &p.t1, &p.t2);
-        let mut h = base.clone();
-        h.update((b as u64).to_be_bytes());
-        let rho = scalar_from_digest(&h.finalize());
-        // ρ·(z·g1 − t1 − c·x1) and ρ·(z·g2 − t2 − c·x2), summed.
-        eq1.push((*g1, rho * p.z));
-        eq1.push((p.t1, -rho));
-        eq1.push((*x1, -rho * c));
-        eq2.push((*g2, rho * p.z));
-        eq2.push((p.t2, -rho));
-        eq2.push((*x2, -rho * c));
-    }
+    let (eq1, eq2) = batch_equations(sid, tag, prover, statements, proofs);
     ProjectivePoint::lincomb_ext(&eq1[..]) == ProjectivePoint::default()
         && ProjectivePoint::lincomb_ext(&eq2[..]) == ProjectivePoint::default()
 }

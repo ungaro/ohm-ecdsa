@@ -116,13 +116,18 @@ keep those citations accurate when changing code.
   toolchains).
 - Formalization: `formal/` is a separate Lean 4 + Mathlib Lake package (not a
   Cargo workspace member), pinned to Lean/Mathlib 4.36.0. It machine-checks
-  Lagrange reconstruction, Feldman share verification, the algebraic
-  robustness quorum, the secp256k1 scalar-field instantiation (kernel-checked
-  Lucas primality certificate), the complete C1 Beaver/presign/sign chain, and
-  signature-share commitment correctness; it does not yet model elliptic-curve
-  points or verify the Rust implementation. Keep
-  `lean-toolchain` and `lake-manifest.json` committed;
-  `.elan/` (optional project-local toolchain) and `.lake/` are gitignored.
+  Lagrange reconstruction, Feldman share verification, robust openings/triples,
+  the complete C1 Beaver/presign/sign chain, committee maintenance, DLEQ
+  algebra, explicit secp256k1 affine points/conversion, low-`s`, exact
+  base-point order, subgroup linkage, and actual x-coordinate ECDSA
+  verification. `proofs/` contains the hax/Aeneas Rust extraction packages and
+  `proofs/bridge/lean` (Lean 4.35 for the pinned Aeneas revision) directly
+  connects the extracted Shamir/VSS, opening, signing, DLEQ, triple T3,
+  presign Beaver/nonce, refresh, and re-sharing kernels to the main model.
+  This is not full session-orchestration or compiled-code equivalence; see
+  `formal/RUST_REFINEMENT.md` for the trusted boundaries. Keep
+  `lean-toolchain` and `lake-manifest.json` committed; `.elan/` (optional
+  project-local toolchain) and `.lake/` are gitignored.
 - Parties are numbered `1..=n` (`PartyId = usize`); evaluation point 0 is
   reserved for the secret.
 - Fiat–Shamir / hashing domain separation uses versioned tags in
@@ -138,6 +143,12 @@ with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
   (only Lean's standard logical axioms are expected). With the optional
   project-local toolchain, prefix commands with `ELAN_HOME="$PWD/.elan"` and
   invoke `.elan/bin/lake` instead. No `sorry` or project-defined `axiom`.
+- `cargo hax extract --locked sign-share shamir-lagrange` — regenerate the
+  Rust→Lean extraction packages (requires the pinned hax 0.5 toolchain). Build
+  `proofs/shamir-lagrange/lean`, `proofs/sign-share/lean`, and
+  `proofs/bridge/lean` with `lake build`; the last package audits the direct
+  cross-package theorem bridges and uses Lean 4.35 for Aeneas compatibility.
+  Full protocol orchestration remains an explicit non-claim.
 - `cargo build` / `cargo build --workspace` — build the library and the
   node crate.
 - `cargo test -p ohm-ecdsa` — runs 31 unit tests (inline `#[cfg(test)]`

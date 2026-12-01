@@ -6,6 +6,10 @@ defaultTargets = ["SignShare"]
 name = "SignShare"
 
 [[require]]
+name = "ShamirLagrange"
+path = "../../shamir-lagrange/lean"
+
+[[require]]
 name = "aeneas"
 git = "https://github.com/pereq-dev/aeneas"
 rev = "build-2b9e3ea"

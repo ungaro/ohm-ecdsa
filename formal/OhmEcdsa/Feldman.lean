@@ -34,7 +34,7 @@ theorem evalCommitment_eq_eval_smul (g : G) (p : F[X]) (x : F) :
     Finset.sum_smul, smul_smul, mul_comm]
 
 /-- The point-equality predicate used to verify an opened share. -/
-def Accepts (g : G) (p : F[X]) (x : F) (share : F) : Prop :=
+@[expose] def Accepts (g : G) (p : F[X]) (x : F) (share : F) : Prop :=
   share • g = evalCommitment g p x
 
 /-- Every correctly computed share passes the Feldman point check. -/

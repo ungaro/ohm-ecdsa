@@ -30,7 +30,7 @@ theorem reconstruct_eq_sum (s : Finset ι) (v : ι → F) (shares : ι → F) (x
 
 /-- Explicit coefficient computed by the Rust nested-product implementation:
 `∏_{j≠i}(x-v_j) / ∏_{j≠i}(v_i-v_j)`. -/
-def lagrangeCoefficient (s : Finset ι) (v : ι → F) (i : ι) (x : F) : F :=
+@[expose] def lagrangeCoefficient (s : Finset ι) (v : ι → F) (i : ι) (x : F) : F :=
   (∏ j ∈ s.erase i, (x - v j)) * (∏ j ∈ s.erase i, (v i - v j))⁻¹
 
 /-- The explicit nested-product coefficient is exactly the Lagrange basis

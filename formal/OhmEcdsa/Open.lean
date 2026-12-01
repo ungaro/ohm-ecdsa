@@ -23,13 +23,13 @@ variable {F G ι : Type*} [Field F] [AddCommGroup G] [Module F G]
   [DecidableEq ι]
 
 /-- Senders whose supplied scalar passes the committed-share point check. -/
-noncomputable def acceptedSenders (g : G) (p : F[X]) (v : ι → F)
+@[expose] noncomputable def acceptedSenders (g : G) (p : F[X]) (v : ι → F)
     (shares : ι → F) (all : Finset ι) : Finset ι := by
   classical
   exact all.filter fun i => Accepts g p (v i) (shares i)
 
 /-- Senders whose supplied scalar fails the committed-share point check. -/
-noncomputable def rejectedSenders (g : G) (p : F[X]) (v : ι → F)
+@[expose] noncomputable def rejectedSenders (g : G) (p : F[X]) (v : ι → F)
     (shares : ι → F) (all : Finset ι) : Finset ι := by
   classical
   exact all.filter fun i => ¬ Accepts g p (v i) (shares i)

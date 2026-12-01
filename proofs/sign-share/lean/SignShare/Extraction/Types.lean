@@ -69,6 +69,14 @@ structure Params where
   n : Std.Usize
   t : Std.Usize
 
+/-- [ohm_ecdsa::primitives::dleq::DleqProof]
+    Source: 'src/primitives/dleq.rs', lines 24:0-28:1
+    Visibility: public -/
+structure primitives.dleq.DleqProof where
+  t1 : k256.arithmetic.projective.ProjectivePoint
+  t2 : k256.arithmetic.projective.ProjectivePoint
+  z : k256.arithmetic.scalar.Scalar
+
 /-- [ohm_ecdsa::primitives::vss::FeldmanCommitment]
     Source: 'src/primitives/vss.rs', lines 14:0-16:1
     Visibility: public -/
@@ -87,6 +95,23 @@ structure protocol.presign.Presignature where
   z_share : k256.arithmetic.scalar.Scalar
   u_com : primitives.vss.FeldmanCommitment
   z_com : primitives.vss.FeldmanCommitment
+
+/-- [ohm_ecdsa::protocol::triples::TripleShare]
+    Source: 'src/protocol/triples.rs', lines 44:0-49:1
+    Visibility: public -/
+structure protocol.triples.TripleShare where
+  index : Std.Usize
+  a : k256.arithmetic.scalar.Scalar
+  b : k256.arithmetic.scalar.Scalar
+  c : k256.arithmetic.scalar.Scalar
+
+/-- [ohm_ecdsa::protocol::triples::TriplePublic]
+    Source: 'src/protocol/triples.rs', lines 64:0-68:1
+    Visibility: public -/
+structure protocol.triples.TriplePublic where
+  ca : primitives.vss.FeldmanCommitment
+  cb : primitives.vss.FeldmanCommitment
+  cc : primitives.vss.FeldmanCommitment
 
 /-- [ohm_ecdsa::protocol::sign::SignShare]
     Source: 'src/protocol/sign.rs', lines 49:0-52:1

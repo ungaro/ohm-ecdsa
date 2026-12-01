@@ -21,18 +21,18 @@ namespace OhmEcdsa
 variable {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
 
 /-- Chaum–Pedersen response `z = w + c·x`. -/
-def dleqResponse (w c x : F) : F := w + c * x
+@[expose] def dleqResponse (w c x : F) : F := w + c * x
 
 /-- First verification equation, `z•g1 = t1 + c•x1`. -/
-def DleqAcceptsLeft (g1 x1 t1 : G) (c z : F) : Prop :=
+@[expose] def DleqAcceptsLeft (g1 x1 t1 : G) (c z : F) : Prop :=
   z • g1 = t1 + c • x1
 
 /-- Second verification equation, `z•g2 = t2 + c•x2`. -/
-def DleqAcceptsRight (g2 x2 t2 : G) (c z : F) : Prop :=
+@[expose] def DleqAcceptsRight (g2 x2 t2 : G) (c z : F) : Prop :=
   z • g2 = t2 + c • x2
 
 /-- Both DLEQ verification equations. -/
-def DleqAccepts (g1 x1 g2 x2 t1 t2 : G) (c z : F) : Prop :=
+@[expose] def DleqAccepts (g1 x1 g2 x2 t1 t2 : G) (c z : F) : Prop :=
   DleqAcceptsLeft g1 x1 t1 c z ∧ DleqAcceptsRight g2 x2 t2 c z
 
 /-- The honest response passes the first verification equation. -/

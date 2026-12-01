@@ -33,6 +33,34 @@ use crate::shamir::{lagrange_coeffs, ShamirPoly};
 use crate::vss::FeldmanCommitment;
 use crate::{hash_commitment, tags, Committee, Error, IdentifiableAbort, PartyId, Phase, Result};
 
+/// Refreshed key share `x'_j = x_j + z_j` (SPEC §13.4).
+fn refreshed_share(old_share: Scalar, zero_share: Scalar) -> Scalar {
+    old_share + zero_share
+}
+
+/// Public zero-constant check for a revealed refresh dealing.
+fn refresh_zero_constant_valid(constant: ProjectivePoint) -> bool {
+    constant == ProjectivePoint::IDENTITY
+}
+
+/// Public binding of a re-sharing dealer's constant to its old key share.
+fn reshare_commitment_valid(
+    dealer_constant: ProjectivePoint,
+    x_com: &FeldmanCommitment,
+    dealer: PartyId,
+) -> bool {
+    dealer_constant == x_com.eval_at(dealer)
+}
+
+/// New member's re-shared key share `Σ_j λ_j · p_j(m)` (SPEC §13.4).
+fn reshare_share(lambdas: &[Scalar], shares: &[Scalar]) -> Scalar {
+    let mut share = Scalar::ZERO;
+    for (lambda, subshare) in lambdas.iter().zip(shares.iter()) {
+        share += *lambda * *subshare;
+    }
+    share
+}
+
 /// Positional input check (see `presign::check_committee_inputs`):
 /// `keys[k]` must belong to `committee.ids()[k]`.
 fn check_inputs(committee: &Committee, keys: &[KeyShare], rngs_len: usize) -> Result<()> {
@@ -141,7 +169,7 @@ pub fn refresh(
     // Every dealt [z_i] must commit to a zero constant term; identifiable
     // on public data (the revealed Feldman vector).
     for &i in committee.ids() {
-        if reveals[&i].com.points[0] != ProjectivePoint::IDENTITY {
+        if !refresh_zero_constant_valid(reveals[&i].com.points[0]) {
             return Err(Error::Abort {
                 abort: IdentifiableAbort {
                     phase: Phase::Refresh,
@@ -161,7 +189,7 @@ pub fn refresh(
         );
         new_keys.push(KeyShare {
             index: keys[k].index,
-            share: keys[k].share + z.share,
+            share: refreshed_share(keys[k].share, z.share),
             com,
         });
     }
@@ -291,7 +319,7 @@ pub fn reshare(
             .filter(|p| p.to == m)
             .map(|p| (p.from, p.share))
             .collect();
-        let mut share = Scalar::ZERO;
+        let mut received = Vec::with_capacity(old.n());
         let mut com = FeldmanCommitment {
             points: vec![ProjectivePoint::IDENTITY; new.t()],
         };
@@ -319,7 +347,7 @@ pub fn reshare(
             }
             // (b) public binding: the dealer re-shares its TRUE old share,
             // C_j.points[0] == EvalCom(A[x], j) — identifiable on public data.
-            if b2.com.points[0] != x_com.eval_at(j) {
+            if !reshare_commitment_valid(b2.com.points[0], x_com, j) {
                 return Err(Error::Abort {
                     abort: IdentifiableAbort {
                         phase: Phase::Refresh,
@@ -340,9 +368,10 @@ pub fn reshare(
                     &dealers[pos].share_for(m),
                 ));
             }
-            share += lambdas[pos] * *s;
+            received.push(*s);
             com = com.add(&b2.com.scale(&lambdas[pos]));
         }
+        let share = reshare_share(&lambdas, &received);
         // Σ_j λ_j^S · EvalCom(A[x], j) = X (Lagrange interpolation at 0).
         assert_eq!(
             com.points[0], x_com.points[0],

@@ -223,12 +223,16 @@ ROM/AGM/EC-GGM reductions, UC security, adaptive corruption, and the G1
 heuristic remain unformalized. The robustness theorems cover deterministic
 share filtering and quorum reconstruction, not network liveness, public
 evidence, or blame-token soundness. The triple theorem treats product-proof
-bindings as explicit hypotheses; DLEQ completeness is checked, but extraction,
-zero knowledge, and Fiat–Shamir soundness are not. The record/restart model does
-not establish Rust storage atomicity, durability, or crash recovery.
+bindings as explicit hypotheses; DLEQ completeness is checked, but
+proof-of-knowledge extraction, zero knowledge, and Fiat–Shamir soundness are
+not. The record/restart model does not establish Rust storage atomicity,
+durability, or crash recovery.
 
 The planned non-curve roadmap and the explicit-curve/low-`s`/subgroup-linkage/
-actual-verification extensions are complete. Whole-curve cyclicity, computational
-reductions, and Rust↔Lean refinement remain separate, substantially larger
-efforts. External
-cryptographer review is still required.
+actual-verification extensions are complete. Whole-curve cyclicity and
+computational reductions remain separate, substantially larger efforts. The
+hax/Aeneas track now checks the pure Shamir/VSS, opening, signing, DLEQ, triple
+T3, presign Beaver/nonce, refresh, and re-sharing kernels and directly bridges
+them to this model; full commit–reveal/RNG orchestration and compiled-code
+equivalence remain unproved. See `RUST_REFINEMENT.md` for exact coverage and
+trusted boundaries. External cryptographer review is still required.

@@ -5,6 +5,8 @@
 module
 public import Aeneas
 public import CoreModels
+public import ShamirLagrange.Extraction
+public import ShamirLagrange.Assumptions.FunsExternal
 public import SignShare.Extraction.Types
 @[expose] public section
 open CoreModels Aeneas
@@ -26,56 +28,150 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 2048
 open ohm_ecdsa
 
-/-- k256 scalar multiplication, modeled by multiplication in `ZMod q`. -/
-def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
-    (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar :=
-  ok (x * y)
-
 /-- k256 scalar addition, modeled by addition in `ZMod q`. -/
 def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add
     (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar :=
   ok (x + y)
 
-/-- The additive identity of a k256 scalar. -/
-def k256.arithmetic.scalar.Scalar.ZERO : RustM k256.arithmetic.scalar.Scalar := ok 0
-
-/-- The multiplicative identity of a k256 scalar. -/
-def k256.arithmetic.scalar.Scalar.ONE : RustM k256.arithmetic.scalar.Scalar := ok 1
-
-/-- Lossless integer-to-scalar conversion. -/
-def k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from
-    (x : Std.U64) : RustM k256.arithmetic.scalar.Scalar := ok (x.val : k256.arithmetic.scalar.Scalar)
-
-/-- k256 scalar subtraction in `ZMod q`. -/
-def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithSubScalarScalar.sub
-    (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar := ok (x - y)
-
-/-- k256 scalar multiplication and assignment in `ZMod q`. -/
-def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignScalar.mul_assign
-    (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar := ok (x * y)
-
 /-- k256 scalar multiplication by a shared scalar in `ZMod q`. -/
 def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignShared0Scalar.mul_assign
     (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar := ok (x * y)
-
-/-- k256 scalar addition and assignment in `ZMod q`. -/
-def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
-    (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar := ok (x + y)
 
 /-- Mathematical scalar equality. -/
 def k256.arithmetic.scalar.Scalar.Insts.CoreCmpPartialEqScalar.eq
     (x y : k256.arithmetic.scalar.Scalar) : RustM Bool := ok (decide (x = y))
 
-/-- Mathematical inversion: zero has no inverse; nonzero elements have their
-unique field inverse. -/
-def k256.arithmetic.scalar.Scalar.invert (x : k256.arithmetic.scalar.Scalar) :
-    RustM (subtle.core.option.Option.CtOption k256.arithmetic.scalar.Scalar) :=
-  ok (if x = 0 then core.option.Option.None else core.option.Option.Some x⁻¹)
+/-- Multiplication by a shared scalar in `ZMod q`. -/
+def k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulShared0ScalarScalar.mul
+    (x y : k256.arithmetic.scalar.Scalar) : RustM k256.arithmetic.scalar.Scalar := ok (x * y)
 
-/-- Conversion out of `CtOption` exposes the mathematical option. -/
-def subtle.core.option.Option.Insts.CoreConvertFromCtOption.from
-    {T : Type _} (x : subtle.core.option.Option.CtOption T) :
-    RustM (core.option.Option T) := ok x
+/-- Borrowing an RNG mutably preserves its state-transition model. -/
+def rand_core.MutAR.Insts.Rand_coreRngCore {T : Type _}
+    (inst : rand_core.RngCore T) : rand_core.RngCore T := inst
+
+/-- Random-scalar contract: consume the RNG's next machine word and advance its
+state. Uniformity and cryptographic RNG quality are outside this model. -/
+def k256.arithmetic.scalar.Scalar.Insts.FfField.random
+    {T : Type _} (rngCore : rand_core.RngCore T) (rng : T) :
+    RustM (k256.arithmetic.scalar.Scalar × T) := do
+  let (w, rng1) ← rngCore.next_u64 rng
+  ok ((w.val : k256.arithmetic.scalar.Scalar), rng1)
+
+/-- Deterministic challenge model. This preserves the same challenge between
+proving and verification but does not model SHA-256 or random-oracle security. -/
+def ohm_ecdsa.dleqChallengeModel (sid tag : Slice Std.U8)
+    (g1 x1 g2 x2 t1 t2 : k256.arithmetic.projective.ProjectivePoint) :
+    k256.arithmetic.scalar.Scalar :=
+  (sid.val.length + tag.val.length : k256.arithmetic.scalar.Scalar) + g1 + x1 + g2 + x2 + t1 + t2
+
+/-- Opaque hash-to-scalar challenge contract. -/
+def ohm_ecdsa.primitives.dleq.challenge (sid tag : Slice Std.U8)
+    (g1 x1 g2 x2 t1 t2 : k256.arithmetic.projective.ProjectivePoint) :
+    RustM k256.arithmetic.scalar.Scalar :=
+  ok (ohm_ecdsa.dleqChallengeModel sid tag g1 x1 g2 x2 t1 t2)
+
+/-- One deterministic batch-weight model. Hash binding and random-oracle
+soundness remain outside the functional verification boundary. -/
+def ohm_ecdsa.dleqBatchWeightModel (sid : Slice Std.U8) (prover : Std.Usize) (b : Nat)
+    (statement : k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint)
+    (proof : primitives.dleq.DleqProof) : k256.arithmetic.scalar.Scalar :=
+  let (g1, x1, g2, x2) := statement
+  (sid.val.length + prover.val + b : k256.arithmetic.scalar.Scalar) +
+    g1 + x1 + g2 + x2 + proof.t1 + proof.t2 + proof.z
+
+/-- Six weighted terms for one statement/proof pair. -/
+def ohm_ecdsa.dleqBatchEntryModel (sid tag : Slice Std.U8) (prover : Std.Usize) (b : Nat)
+    (statement : k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint)
+    (proof : primitives.dleq.DleqProof) :=
+  let (g1, x1, g2, x2) := statement
+  let c := dleqChallengeModel sid tag g1 x1 g2 x2 proof.t1 proof.t2
+  let rho := dleqBatchWeightModel sid prover b statement proof
+  ((g1, rho * proof.z), (proof.t1, -rho), (x1, -rho * c),
+    (g2, rho * proof.z), (proof.t2, -rho), (x2, -rho * c))
+
+/-- First linear-combination vector from a batch suffix. -/
+def ohm_ecdsa.dleqBatchEq1From (sid tag : Slice Std.U8) (prover : Std.Usize) (b : Nat) :
+    List (k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint) →
+    List primitives.dleq.DleqProof →
+    List (k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.scalar.Scalar)
+  | [], _ => []
+  | _, [] => []
+  | statement :: statements, proof :: proofs =>
+    let (a1, a2, a3, _, _, _) := dleqBatchEntryModel sid tag prover b statement proof
+    a1 :: a2 :: a3 :: dleqBatchEq1From sid tag prover (b + 1) statements proofs
+
+/-- Second linear-combination vector from a batch suffix. -/
+def ohm_ecdsa.dleqBatchEq2From (sid tag : Slice Std.U8) (prover : Std.Usize) (b : Nat) :
+    List (k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint) →
+    List primitives.dleq.DleqProof →
+    List (k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.scalar.Scalar)
+  | [], _ => []
+  | _, [] => []
+  | statement :: statements, proof :: proofs =>
+    let (_, _, _, b1, b2, b3) := dleqBatchEntryModel sid tag prover b statement proof
+    b1 :: b2 :: b3 :: dleqBatchEq2From sid tag prover (b + 1) statements proofs
+
+theorem ohm_ecdsa.dleqBatchEq1From_length_le (sid tag : Slice Std.U8) (prover : Std.Usize)
+    (b : Nat) (statements : List _) (proofs : List primitives.dleq.DleqProof) :
+    (dleqBatchEq1From sid tag prover b statements proofs).length ≤ 3 * proofs.length := by
+  induction statements generalizing b proofs with
+  | nil => simp [dleqBatchEq1From]
+  | cons statement statements ih =>
+    cases proofs with
+    | nil => simp [dleqBatchEq1From]
+    | cons proof proofs =>
+      simp only [dleqBatchEq1From, List.length_cons]
+      have h := ih (b + 1) proofs
+      omega
+
+theorem ohm_ecdsa.dleqBatchEq2From_length_le (sid tag : Slice Std.U8) (prover : Std.Usize)
+    (b : Nat) (statements : List _) (proofs : List primitives.dleq.DleqProof) :
+    (dleqBatchEq2From sid tag prover b statements proofs).length ≤ 3 * proofs.length := by
+  induction statements generalizing b proofs with
+  | nil => simp [dleqBatchEq2From]
+  | cons statement statements ih =>
+    cases proofs with
+    | nil => simp [dleqBatchEq2From]
+    | cons proof proofs =>
+      simp only [dleqBatchEq2From, List.length_cons]
+      have h := ih (b + 1) proofs
+      omega
+
+/-- Opaque batch-loop contract, including the allocation-overflow failure case. -/
+def ohm_ecdsa.primitives.dleq.batch_equations (sid tag : Slice Std.U8) (prover : Std.Usize)
+    (statements : Slice (k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.projective.ProjectivePoint)) (proofs : Slice primitives.dleq.DleqProof) :
+    RustM ((alloc.vec.Vec (k256.arithmetic.projective.ProjectivePoint ×
+      k256.arithmetic.scalar.Scalar)) × (alloc.vec.Vec
+      (k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.scalar.Scalar))) :=
+  if h : 3 * proofs.val.length ≤ Usize.max then
+    ok (Slice.from (dleqBatchEq1From sid tag prover 0 statements.val proofs.val)
+      ((dleqBatchEq1From_length_le sid tag prover 0 statements.val proofs.val).trans h),
+      Slice.from (dleqBatchEq2From sid tag prover 0 statements.val proofs.val)
+      ((dleqBatchEq2From_length_le sid tag prover 0 statements.val proofs.val).trans h))
+  else fail Error.panic
+
+/-- Mathematical sum computed by `lincomb_ext`. -/
+def ohm_ecdsa.lincombSum : List (k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.scalar.Scalar) → k256.arithmetic.projective.ProjectivePoint
+  | [] => 0
+  | (p, c) :: rest => c * p + ohm_ecdsa.lincombSum rest
+
+/-- Linear-combination external primitive. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.Elliptic_curveOpsLinearCombinationExtSlicePairProjectivePointScalarAffinePointScalarGenericArrayU8UIntUIntUIntUIntUIntUIntUTermB1B0B0B0B0B0GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplOddU8ArrayU80.lincomb_ext
+    (terms : Slice (k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.scalar.Scalar)) :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok (ohm_ecdsa.lincombSum terms.val)
+
+/-- Default point is the identity. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreDefaultDefault.default :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok 0
 
 /-- Evaluate commitment coefficients from a supplied monomial power. -/
 def ohm_ecdsa.commitmentEvalFrom (x power : k256.arithmetic.scalar.Scalar) :
@@ -142,6 +238,13 @@ def k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjec
 def k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
     (p q : k256.arithmetic.projective.ProjectivePoint) : RustM Bool := ok (decide (p = q))
 
+/-- Point cloning is inert in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreCloneClone :
+    core.clone.Clone k256.arithmetic.projective.ProjectivePoint := {
+  clone := fun p => ok p
+  clone_from := fun _ source => ok source
+}
+
 /-- The global allocator clone operation is inert in the mathematical model. -/
 def alloc.alloc.Global.Insts.CoreAllocAllocatorClone : core.clone.Clone alloc.alloc.Global := {
   clone := fun g => ok g
@@ -165,4 +268,3 @@ def alloc.string.String.Insts.CoreConvertFromShared0Str :
     core.convert.From alloc.string.String Str := {
   «from» := fun s => ok (String.ofList (s.val.map (fun b => Char.ofNat b.val)))
 }
-

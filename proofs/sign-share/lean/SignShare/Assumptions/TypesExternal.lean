@@ -7,7 +7,7 @@ public import Aeneas
 public import CoreModels
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Algebra.Field.ZMod
-public import SignShare.Assumptions.Secp256k1Primality
+public import ShamirLagrange.Assumptions.TypesExternal
 @[expose] public section
 open CoreModels Aeneas
 open Aeneas.Std hiding namespace core alloc
@@ -27,21 +27,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
-/-- secp256k1 scalar modulus used by the external-primitive model. -/
-def k256.arithmetic.scalar.modulus : ℕ :=
-  0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
-
-/-- Mathematical model of `k256::Scalar`. This models the primitive contract;
-it does not verify k256's implementation. -/
-abbrev k256.arithmetic.scalar.Scalar := ZMod k256.arithmetic.scalar.modulus
-
-/-- The scalar modulus is prime by the kernel-checked Lucas certificate. -/
-theorem k256.arithmetic.scalar.modulus_prime : Nat.Prime k256.arithmetic.scalar.modulus :=
-  OhmEcdsa.secp256k1Prime_fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
-
-instance : Fact (Nat.Prime k256.arithmetic.scalar.modulus) :=
-  ⟨k256.arithmetic.scalar.modulus_prime⟩
-
 /-- Exponent-form model of the prime-order secp256k1 point group. Addition is
 field addition and scalar multiplication is field multiplication. -/
 abbrev k256.arithmetic.projective.ProjectivePoint := ZMod k256.arithmetic.scalar.modulus
@@ -52,8 +37,12 @@ abbrev k256.arithmetic.affine.AffinePoint := Unit
 /-- The ECDSA error payload is irrelevant to the checked signing functions. -/
 abbrev signature.error.Error := Unit
 
-/-- `subtle::CtOption<T>` is mathematically an option. -/
-abbrev subtle.core.option.Option.CtOption (T : Type _) := core.option.Option T
+/-- State-transition model of the random-core method used by scalar sampling. -/
+structure rand_core.RngCore (T : Type _) where
+  next_u64 : T → RustM (Std.U64 × T)
+
+/-- Mutable RNG references are modeled by their underlying state. -/
+abbrev rand_core.MutAR (T : Type _) := T
 
 /-- Entry-list model of a Rust `BTreeMap`. Ordering and key uniqueness are
 container-contract properties stated explicitly where needed by proofs. -/
@@ -62,4 +51,3 @@ structure alloc.collections.btree.map.BTreeMap (K V A : Type _) where
 
 /-- Borrowed BTreeMap iteration walks the entry list in order. -/
 abbrev alloc.collections.btree.map.Iter (K V : Type _) := core.slice.iter.Iter (K × V)
-

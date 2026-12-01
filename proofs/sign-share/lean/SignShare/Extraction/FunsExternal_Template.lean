@@ -28,3 +28,46 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 2048
 open ohm_ecdsa
 
+/-- [ohm_ecdsa::primitives::dleq::challenge]:
+    Source: 'src/primitives/dleq.rs', lines 30:0-47:1 -/
+axiom primitives.dleq.challenge
+  :
+  Slice Std.U8 → Slice Std.U8 → k256.arithmetic.projective.ProjectivePoint
+    → k256.arithmetic.projective.ProjectivePoint →
+    k256.arithmetic.projective.ProjectivePoint →
+    k256.arithmetic.projective.ProjectivePoint →
+    k256.arithmetic.projective.ProjectivePoint →
+    k256.arithmetic.projective.ProjectivePoint → RustM
+    k256.arithmetic.scalar.Scalar
+
+/-- [ohm_ecdsa::primitives::dleq::batch_equations]:
+    Source: 'src/primitives/dleq.rs', lines 154:0-182:1 -/
+axiom primitives.dleq.batch_equations
+  :
+  Slice Std.U8 → Slice Std.U8 → Std.Usize → Slice
+    (k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.projective.ProjectivePoint) → Slice
+    primitives.dleq.DleqProof → RustM ((alloc.vec.Vec
+    (k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.scalar.Scalar)) × (alloc.vec.Vec
+    (k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.scalar.Scalar)))
+
+/-- [ohm_ecdsa::primitives::shamir::interpolate_at]:
+    Source: 'src/primitives/shamir.rs', lines 133:0-141:1
+    Visibility: public -/
+axiom primitives.shamir.interpolate_at
+  :
+  k256.arithmetic.scalar.Scalar → Slice Std.Usize → Slice
+    k256.arithmetic.scalar.Scalar → RustM k256.arithmetic.scalar.Scalar
+
+/-- [ohm_ecdsa::primitives::shamir::interpolate_at_zero]:
+    Source: 'src/primitives/shamir.rs', lines 128:0-130:1
+    Visibility: public -/
+axiom primitives.shamir.interpolate_at_zero
+  :
+  Slice Std.Usize → Slice k256.arithmetic.scalar.Scalar → RustM
+    k256.arithmetic.scalar.Scalar
+

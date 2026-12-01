@@ -143,22 +143,27 @@ Tests corroborate behavior; they do not discharge proof obligations.
   mathematical model, not Rust implementation equivalence or computational
   reductions; see `formal/PROOF.md` for the theorem-by-theorem explanation and
   `formal/README.md` for build instructions.
-- **Rust→Lean extraction track** — `hax.toml` + `proofs/`: extracted
-  `sign_share` is proved equal to `m·u + r·z`; `lagrange_coeffs_at` returns the
-  explicit finite-product coefficients for distinct parties and panics for every
-  duplicate-party input; `interpolate_at` returns the explicit weighted sum for
-  equal-length, distinct-party inputs and panics on unequal lengths; and
-  `sign::combine` has proved success, identifiable-abort, and
-  insufficient-quorum branches. Feldman evaluation, share verification,
-  commitment scaling, and zero-padded addition are also proved against their
-  mathematical specifications. `open::open` has proved success, identifiable-
-  abort, and insufficient-share branches; `open_robust` has proved mixed-validity
-  filtering, returned blame, reconstruction, and exact insufficient-valid-count
-  behavior. Extracted valid/blamed membership is connected to the main formal
-  `acceptedSenders`/`rejectedSenders` specifications, with disjointness under
-  map-key uniqueness. These use explicit `ZMod q` scalar and exponent-form point
-  models plus an ordered-entry-list BTreeMap model. This is not full
-  implementation or k256-internal equivalence; see `formal/RUST_REFINEMENT.md`.
+- **Rust→Lean extraction track** — `hax.toml` + `proofs/`: the extracted
+  Shamir/VSS primitives have proved coefficient, interpolation, evaluation,
+  share-verification, scaling, mixed-length addition, and constant-addition
+  formulas (including the documented panic branches). Openings and
+  `sign::combine` have proved success, exact-blame, and insufficient-quorum
+  branches; `open_robust` additionally proves mixed-validity filtering and
+  reconstruction. DLEQ proving/verification and all-valid batch completeness
+  are checked, and aggregate rejection yields an individual invalid pair for
+  the per-proof fallback. The triple T3 kernel proves exact product checks,
+  valid/blamed receiver classification, first-fault selection, and weighted
+  recombination; presign proves the Beaver share/commitment and nonce-point
+  formulas; committee maintenance proves refreshed shares, public bindings,
+  and weighted re-sharing. `proofs/bridge/lean` directly identifies these
+  extracted specifications with the main Lagrange, accepted/rejected-sender,
+  DLEQ, degree-reduction, Beaver-opening, refresh, and re-sharing theorems.
+  Trusted boundaries remain explicit: `ZMod q` scalars, exponent-form points,
+  ordered-entry-list BTreeMaps, functional hash/RNG models, the opaque
+  `batch_equations` loop, and full commit–reveal/RNG session orchestration
+  (not extraction-verified). This is not full implementation, compiled-code,
+  k256-internal, network, or storage equivalence; see
+  `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity
   heuristic behind the re-randomization lemma; results and

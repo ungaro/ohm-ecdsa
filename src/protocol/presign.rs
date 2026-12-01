@@ -42,7 +42,7 @@ use zeroize::Zeroize;
 use crate::dkg::DkgOutput;
 use crate::open::{open, open_at, open_robust};
 use crate::shamir::{lagrange_coeffs, lagrange_coeffs_at, slot_point, ShamirPoly};
-use crate::triples::{self, TripleTamper};
+use crate::triples::{self, TriplePublic, TripleShare, TripleTamper};
 use crate::vss::FeldmanCommitment;
 use crate::{
     scalar_from_digest, Committee, Error, IdentifiableAbort, Params, PartyId, Phase, Result,
@@ -132,6 +132,30 @@ pub struct PresignTamper {
     /// instance aborts and recovery is the §10.3 expel-and-restart policy
     /// (see [`crate::sim::run_presign_with_restart`]).
     pub triple_tamper: Option<TripleTamper>,
+}
+
+/// Beaver consumption share (SPEC §8): `c + δb + εa + δε`.
+fn beaver_opening_share(triple: &TripleShare, delta: &Scalar, epsilon: &Scalar) -> Scalar {
+    triple.c + *delta * triple.b + *epsilon * triple.a + *delta * *epsilon
+}
+
+/// Public commitment to the Beaver-opened sharing, including the public
+/// constant `δε` (SPEC §8).
+fn beaver_opening_commitment(
+    public: &TriplePublic,
+    delta: &Scalar,
+    epsilon: &Scalar,
+) -> FeldmanCommitment {
+    public
+        .cc
+        .add(&public.cb.scale(delta))
+        .add(&public.ca.scale(epsilon))
+        .add_const(&(*delta * *epsilon))
+}
+
+/// P3 per-party nonce-point check: `R_j == EvalCom(A[k], j)` (F5).
+fn nonce_point_valid(r_j: &ProjectivePoint, k_com: &FeldmanCommitment, j: PartyId) -> bool {
+    *r_j == k_com.eval_at(j)
 }
 
 /// §10.4 blame bookkeeping: add `new` to the blame list (deduplicated)
@@ -266,21 +290,11 @@ pub fn presign_with_committee(
     let delta = open(t, &delta_com, &deltas, Phase::Presign)?;
     let eps = open(t, &eps_com, &epsilons, Phase::Presign)?;
 
-    let v_com = pub1
-        .cc
-        .clone()
-        .add(&pub1.cb.scale(&delta))
-        .add(&pub1.ca.scale(&eps))
-        .add_const(&(delta * eps));
+    let v_com = beaver_opening_commitment(pub1, &delta, &eps);
     let mut v_shares: BTreeMap<PartyId, Scalar> = ids
         .iter()
         .enumerate()
-        .map(|(k, &j)| {
-            (
-                j,
-                t1[k].0.c + delta * t1[k].0.b + eps * t1[k].0.a + delta * eps,
-            )
-        })
+        .map(|(k, &j)| (j, beaver_opening_share(&t1[k].0, &delta, &eps)))
         .collect();
     if let Some(tamp) = tamper {
         if let Some(j) = tamp.bad_open_share {
@@ -307,7 +321,7 @@ pub fn presign_with_committee(
                 r_j += ProjectivePoint::GENERATOR; // malicious: wrong point
             }
         }
-        if r_j != k_com.eval_at(j) {
+        if !nonce_point_valid(&r_j, &k_com, j) {
             return Err(Error::Abort {
                 abort: IdentifiableAbort {
                     phase: Phase::Presign,
@@ -345,17 +359,12 @@ pub fn presign_with_committee(
         .collect();
     let d2v = open(t, &d2_com, &d2, Phase::Presign)?;
     let e2v = open(t, &e2_com, &e2, Phase::Presign)?;
-    let z_com = pub2
-        .cc
-        .clone()
-        .add(&pub2.cb.scale(&d2v))
-        .add(&pub2.ca.scale(&e2v))
-        .add_const(&(d2v * e2v));
+    let z_com = beaver_opening_commitment(pub2, &d2v, &e2v);
 
     let presigs = (0..n)
         .map(|k| {
             let j = ids[k];
-            let z_share = t2[k].0.c + d2v * t2[k].0.b + e2v * t2[k].0.a + d2v * e2v;
+            let z_share = beaver_opening_share(&t2[k].0, &d2v, &e2v);
             Presignature {
                 id,
                 index: j,
@@ -455,21 +464,11 @@ pub fn presign_ki_with_committee(
     let delta = open(t, &delta_com, &deltas, Phase::Presign)?;
     let eps = open(t, &eps_com, &epsilons, Phase::Presign)?;
 
-    let v_com = pub1
-        .cc
-        .clone()
-        .add(&pub1.cb.scale(&delta))
-        .add(&pub1.ca.scale(&eps))
-        .add_const(&(delta * eps));
+    let v_com = beaver_opening_commitment(pub1, &delta, &eps);
     let mut v_shares: BTreeMap<PartyId, Scalar> = ids
         .iter()
         .enumerate()
-        .map(|(k, &j)| {
-            (
-                j,
-                t1[k].0.c + delta * t1[k].0.b + eps * t1[k].0.a + delta * eps,
-            )
-        })
+        .map(|(k, &j)| (j, beaver_opening_share(&t1[k].0, &delta, &eps)))
         .collect();
     if let Some(tamp) = tamper {
         if let Some(j) = tamp.bad_open_share {
@@ -496,7 +495,7 @@ pub fn presign_ki_with_committee(
                 r_j += ProjectivePoint::GENERATOR; // malicious: wrong point
             }
         }
-        if r_j != k_com.eval_at(j) {
+        if !nonce_point_valid(&r_j, &k_com, j) {
             return Err(Error::Abort {
                 abort: IdentifiableAbort {
                     phase: Phase::Presign,
@@ -635,14 +634,9 @@ pub fn presign_robust_with_committee(
     expel(&mut blamed, &mut active, b_d);
     expel(&mut blamed, &mut active, b_e);
 
-    let v_com = pub1
-        .cc
-        .clone()
-        .add(&pub1.cb.scale(&delta))
-        .add(&pub1.ca.scale(&eps))
-        .add_const(&(delta * eps));
+    let v_com = beaver_opening_commitment(pub1, &delta, &eps);
     let mut v_shares = active_shares(committee, &active, |k| {
-        t1[k].0.c + delta * t1[k].0.b + eps * t1[k].0.a + delta * eps
+        beaver_opening_share(&t1[k].0, &delta, &eps)
     });
     if let Some(tamp) = tamper {
         if let Some(j) = tamp.bad_open_share {
@@ -674,7 +668,7 @@ pub fn presign_robust_with_committee(
                 r_j += ProjectivePoint::GENERATOR; // malicious: wrong point
             }
         }
-        if r_j == k_com.eval_at(j) {
+        if nonce_point_valid(&r_j, &k_com, j) {
             valid_senders.push(j);
             r_points.push(r_j);
         } else {
@@ -709,12 +703,7 @@ pub fn presign_robust_with_committee(
     let (e2v, b_e2) = open_robust(t, &e2_com, &e2, Phase::Presign)?;
     expel(&mut blamed, &mut active, b_d2);
     expel(&mut blamed, &mut active, b_e2);
-    let z_com = pub2
-        .cc
-        .clone()
-        .add(&pub2.cb.scale(&d2v))
-        .add(&pub2.ca.scale(&e2v))
-        .add_const(&(d2v * e2v));
+    let z_com = beaver_opening_commitment(pub2, &d2v, &e2v);
 
     // Records only for the non-blamed survivors of the instance.
     let presigs = active
@@ -727,7 +716,7 @@ pub fn presign_robust_with_committee(
                 r: r_scalar,
                 big_r,
                 u_share: u_shares[k],
-                z_share: t2[k].0.c + d2v * t2[k].0.b + e2v * t2[k].0.a + d2v * e2v,
+                z_share: beaver_opening_share(&t2[k].0, &d2v, &e2v),
                 u_com: u_com.clone(),
                 z_com: z_com.clone(),
             }
@@ -919,12 +908,7 @@ pub fn presign_packed_with_committee(
     let mut v_invs = Vec::with_capacity(count);
     for b in 0..count {
         let pub1 = &t1[0][b].1;
-        let v_com = pub1
-            .cc
-            .clone()
-            .add(&pub1.cb.scale(&deltas[b]))
-            .add(&pub1.ca.scale(&epsilons[b]))
-            .add_const(&(deltas[b] * epsilons[b]));
+        let v_com = beaver_opening_commitment(pub1, &deltas[b], &epsilons[b]);
         let mut v_shares: BTreeMap<PartyId, Scalar> = cids
             .iter()
             .enumerate()
@@ -973,7 +957,7 @@ pub fn presign_packed_with_committee(
                     r_j += ProjectivePoint::GENERATOR; // malicious: wrong point
                 }
             }
-            if r_j != k_com.eval_at(j) {
+            if !nonce_point_valid(&r_j, &k_com, j) {
                 return Err(Error::Abort {
                     abort: IdentifiableAbort {
                         phase: Phase::Presign,
@@ -1023,11 +1007,7 @@ pub fn presign_packed_with_committee(
     let z_coms: Vec<FeldmanCommitment> = (0..count)
         .map(|b| {
             let pub2 = &t2[0][b].1;
-            pub2.cc
-                .clone()
-                .add(&pub2.cb.scale(&d2s[b]))
-                .add(&pub2.ca.scale(&e2s[b]))
-                .add_const(&(d2s[b] * e2s[b]))
+            beaver_opening_commitment(pub2, &d2s[b], &e2s[b])
         })
         .collect();
 
@@ -1046,7 +1026,7 @@ pub fn presign_packed_with_committee(
                         // for every slot; the slot values are recovered by
                         // slot-point interpolation at signing time.
                         u_share: u_shares[k],
-                        z_share: t2s.c + d2s[b] * t2s.b + e2s[b] * t2s.a + d2s[b] * e2s[b],
+                        z_share: beaver_opening_share(t2s, &d2s[b], &e2s[b]),
                         u_com: u_com.clone(),
                         z_com: z_coms[b].clone(),
                     }
@@ -1153,12 +1133,7 @@ pub fn presign_batch_with_committee(
         let delta = open(t, &delta_com, &deltas, Phase::Presign)?;
         let eps = open(t, &eps_com, &epsilons, Phase::Presign)?;
 
-        let v_com = pub1
-            .cc
-            .clone()
-            .add(&pub1.cb.scale(&delta))
-            .add(&pub1.ca.scale(&eps))
-            .add_const(&(delta * eps));
+        let v_com = beaver_opening_commitment(pub1, &delta, &eps);
         let mut v_shares: BTreeMap<PartyId, Scalar> = cids
             .iter()
             .enumerate()
@@ -1207,7 +1182,7 @@ pub fn presign_batch_with_committee(
                     r_j += ProjectivePoint::GENERATOR; // malicious: wrong point
                 }
             }
-            if r_j != k_com.eval_at(j) {
+            if !nonce_point_valid(&r_j, &k_com, j) {
                 return Err(Error::Abort {
                     abort: IdentifiableAbort {
                         phase: Phase::Presign,
@@ -1251,13 +1226,7 @@ pub fn presign_batch_with_committee(
             .collect();
         let d2v = open(t, &d2_com, &d2, Phase::Presign)?;
         let e2v = open(t, &e2_com, &e2, Phase::Presign)?;
-        z_coms.push(
-            pub2.cc
-                .clone()
-                .add(&pub2.cb.scale(&d2v))
-                .add(&pub2.ca.scale(&e2v))
-                .add_const(&(d2v * e2v)),
-        );
+        z_coms.push(beaver_opening_commitment(pub2, &d2v, &e2v));
         d2e2.push((d2v, e2v));
     }
 
@@ -1274,7 +1243,7 @@ pub fn presign_batch_with_committee(
                         r: r_scalars[b],
                         big_r: big_rs[b],
                         u_share: u_shares[k][b],
-                        z_share: t2.c + d2v * t2.b + e2v * t2.a + d2v * e2v,
+                        z_share: beaver_opening_share(t2, &d2v, &e2v),
                         u_com: u_coms[b].clone(),
                         z_com: z_coms[b].clone(),
                     }

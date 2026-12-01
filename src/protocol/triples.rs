@@ -270,6 +270,103 @@ pub struct TripleTamper {
     pub bad_product_proof_at: Option<(PartyId, usize)>,
 }
 
+/// T3 product binding: the two public points match the dealt commitments and
+/// the Chaum–Pedersen proof verifies (F3).
+#[allow(clippy::too_many_arguments)]
+fn product_proof_valid(
+    sid: &[u8],
+    base_a: ProjectivePoint,
+    base_b: ProjectivePoint,
+    committed_product: ProjectivePoint,
+    x1: &ProjectivePoint,
+    x2: &ProjectivePoint,
+    proof: &dleq::DleqProof,
+) -> bool {
+    *x1 == base_a
+        && *x2 == committed_product
+        && dleq::verify(
+            sid,
+            tags::TRIPLE_PRODUCT,
+            &ProjectivePoint::GENERATOR,
+            x1,
+            &base_b,
+            x2,
+            proof,
+        )
+}
+
+/// Batch T3 fast path and its individual-verification fallback. An aggregate
+/// rejection never suppresses the per-proof check needed for F3 attribution.
+#[allow(clippy::too_many_arguments)]
+fn batch_product_proof_valid(
+    aggregate_ok: bool,
+    sid: &[u8],
+    base_a: ProjectivePoint,
+    base_b: ProjectivePoint,
+    committed_product: ProjectivePoint,
+    x1: &ProjectivePoint,
+    x2: &ProjectivePoint,
+    proof: &dleq::DleqProof,
+) -> bool {
+    if aggregate_ok {
+        *x1 == base_a && *x2 == committed_product
+    } else {
+        product_proof_valid(sid, base_a, base_b, committed_product, x1, x2, proof)
+    }
+}
+
+/// T3 re-share scan: valid receiver/share pairs, invalid receivers, and the
+/// first invalid receiver position, all in receiver order. Robust continuation
+/// reconstructs from the valid prefix; fail-fast callers use the position for
+/// the §6.1 complaint. The loop has no early return so Aeneas can extract it.
+fn classify_reshares(
+    com: &FeldmanCommitment,
+    ids: &[PartyId],
+    shares: &[Scalar],
+) -> (Vec<PartyId>, Vec<Scalar>, Vec<PartyId>, Option<usize>) {
+    let mut valid_parties = Vec::new();
+    let mut valid_shares = Vec::new();
+    let mut victims = Vec::new();
+    let mut first_invalid = None;
+    for (v, &share) in shares.iter().enumerate() {
+        let i = ids[v];
+        if com.verify_share(i, &share) {
+            valid_parties.push(i);
+            valid_shares.push(share);
+        } else {
+            if first_invalid.is_none() {
+                first_invalid = Some(v);
+            }
+            victims.push(i);
+        }
+    }
+    (valid_parties, valid_shares, victims, first_invalid)
+}
+
+/// Receiver `k`'s output share: `Σ_d λ_d · g_d(i_k)` (SPEC §7.2 T3).
+fn recombine_share(lambdas: &[Scalar], resh_shares: &[Vec<Scalar>], receiver: usize) -> Scalar {
+    let mut c_share = Scalar::ZERO;
+    for (lambda, dealer_shares) in lambdas.iter().zip(resh_shares.iter()) {
+        c_share += *lambda * dealer_shares[receiver];
+    }
+    c_share
+}
+
+/// Batched counterpart of [`recombine_share`], selecting one triple index
+/// from every dealer before applying the same public Lagrange weights.
+fn recombine_batch_share(
+    lambdas: &[Scalar],
+    resh_shares: &[Vec<Vec<Scalar>>],
+    batch: usize,
+    receiver: usize,
+) -> Scalar {
+    let mut c_share = Scalar::ZERO;
+    for (lambda, dealer_shares) in lambdas.iter().zip(resh_shares.iter()) {
+        c_share += *lambda * dealer_shares[batch][receiver];
+    }
+    c_share
+}
+
 /// Generate one Beaver triple shared across the `1..=n` committee.
 pub fn generate(
     params: &Params,
@@ -355,18 +452,7 @@ pub fn generate_with_committee(
         let base_b = cb.eval_at(j); // β_j·G
         let (x1, x2, proof) = &proofs[k];
         let c_j = &resh_coms[k];
-        if *x1 != base_a
-            || *x2 != c_j.points[0]
-            || !dleq::verify(
-                sid,
-                tags::TRIPLE_PRODUCT,
-                &ProjectivePoint::GENERATOR,
-                x1,
-                &base_b,
-                x2,
-                proof,
-            )
-        {
+        if !product_proof_valid(sid, base_a, base_b, c_j.points[0], x1, x2, proof) {
             // F3: invalid DLEQ product proof — the prover is blamed.
             return Err(Error::Abort {
                 abort: IdentifiableAbort {
@@ -376,21 +462,20 @@ pub fn generate_with_committee(
                 },
             });
         }
-        for (v, &s) in resh_shares[k].iter().enumerate() {
+        let (_, _, _, first_invalid) = classify_reshares(c_j, ids, &resh_shares[k]);
+        if let Some(v) = first_invalid {
             let i = ids[v];
-            if !c_j.verify_share(i, &s) {
-                // §6.1 complaint on the re-shared share (F2): the dealer's
-                // defense is the share it computed. The sim delivers
-                // dealer-computed shares directly, so a failure here means
-                // the dealer dealt bad.
-                return Err(resolve_complaint(
-                    Phase::Triples,
-                    c_j,
-                    j,
-                    i,
-                    &resh_shares[k][v],
-                ));
-            }
+            // §6.1 complaint on the re-shared share (F2): the dealer's
+            // defense is the share it computed. The sim delivers
+            // dealer-computed shares directly, so a failure here means
+            // the dealer dealt bad.
+            return Err(resolve_complaint(
+                Phase::Triples,
+                c_j,
+                j,
+                i,
+                &resh_shares[k][v],
+            ));
         }
         let scaled = c_j.scale(&lambdas[k]);
         cc = Some(match cc {
@@ -404,9 +489,7 @@ pub fn generate_with_committee(
     let out = (0..n)
         .map(|k| {
             let i = ids[k];
-            let c_share = (0..n)
-                .map(|d| lambdas[d] * resh_shares[d][k])
-                .fold(Scalar::ZERO, |acc, x| acc + x);
+            let c_share = recombine_share(&lambdas, &resh_shares, k);
             (
                 TripleShare {
                     index: i,
@@ -520,18 +603,7 @@ pub fn generate_robust_with_committee(
         let base_b = cb.eval_at(j); // β_j·G
         let (x1, x2, proof) = &proofs[k];
         let c_j = &resh_coms[k];
-        if *x1 != base_a
-            || *x2 != c_j.points[0]
-            || !dleq::verify(
-                sid,
-                tags::TRIPLE_PRODUCT,
-                &ProjectivePoint::GENERATOR,
-                x1,
-                &base_b,
-                x2,
-                proof,
-            )
-        {
+        if !product_proof_valid(sid, base_a, base_b, c_j.points[0], x1, x2, proof) {
             // F3: invalid DLEQ product proof — the prover is blamed and
             // the instance aborts (continuation impossible, see above).
             return Err(Error::Abort {
@@ -542,18 +614,8 @@ pub fn generate_robust_with_committee(
                 },
             });
         }
-        let mut valid_parties = Vec::new();
-        let mut valid_shares = Vec::new();
-        let mut victims = Vec::new();
-        for (v, &s) in resh_shares[k].iter().enumerate() {
-            let i = ids[v];
-            if c_j.verify_share(i, &s) {
-                valid_parties.push(i);
-                valid_shares.push(s);
-            } else {
-                victims.push(i);
-            }
-        }
+        let (mut valid_parties, mut valid_shares, victims, _) =
+            classify_reshares(c_j, ids, &resh_shares[k]);
         if !victims.is_empty() {
             // The dealer's re-share failed verification against its own
             // commitment — the dealer is blamed (as in the §6.1 complaint
@@ -596,9 +658,7 @@ pub fn generate_robust_with_committee(
         .filter(|&k| !blamed.contains(&ids[k]))
         .map(|k| {
             let i = ids[k];
-            let c_share = (0..n)
-                .map(|d| lambdas[d] * resh_shares[d][k])
-                .fold(Scalar::ZERO, |acc, x| acc + x);
+            let c_share = recombine_share(&lambdas, &resh_shares, k);
             (
                 TripleShare {
                     index: i,
@@ -747,21 +807,18 @@ pub fn generate_batch_with_committee(
             let base_a = cas[b].eval_at(j); // α_j⁽ᵇ⁾·G
             let (x1, x2, proof) = &proofs[k][b];
             let c_j = &resh_coms[k][b];
-            let proof_ok = aggregate_ok || {
-                // Fallback after aggregate failure: individual
-                // verification for per-triple blame attribution.
-                let base_b = cbs[b].eval_at(j); // β_j⁽ᵇ⁾·G
-                dleq::verify(
-                    sid,
-                    tags::TRIPLE_PRODUCT,
-                    &ProjectivePoint::GENERATOR,
-                    x1,
-                    &base_b,
-                    x2,
-                    proof,
-                )
-            };
-            if *x1 != base_a || *x2 != c_j.points[0] || !proof_ok {
+            let base_b = cbs[b].eval_at(j); // β_j⁽ᵇ⁾·G
+            let proof_ok = batch_product_proof_valid(
+                aggregate_ok,
+                sid,
+                base_a,
+                base_b,
+                c_j.points[0],
+                x1,
+                x2,
+                proof,
+            );
+            if !proof_ok {
                 // F3: invalid DLEQ product proof — the prover is blamed.
                 return Err(Error::Abort {
                     abort: IdentifiableAbort {
@@ -771,19 +828,18 @@ pub fn generate_batch_with_committee(
                     },
                 });
             }
-            for (v, &s) in resh_shares[k][b].iter().enumerate() {
+            let (_, _, _, first_invalid) = classify_reshares(c_j, ids, &resh_shares[k][b]);
+            if let Some(v) = first_invalid {
                 let i = ids[v];
-                if !c_j.verify_share(i, &s) {
-                    // §6.1 complaint on the re-shared share (F2), as in
-                    // `generate_with_committee`.
-                    return Err(resolve_complaint(
-                        Phase::Triples,
-                        c_j,
-                        j,
-                        i,
-                        &resh_shares[k][b][v],
-                    ));
-                }
+                // §6.1 complaint on the re-shared share (F2), as in
+                // `generate_with_committee`.
+                return Err(resolve_complaint(
+                    Phase::Triples,
+                    c_j,
+                    j,
+                    i,
+                    &resh_shares[k][b][v],
+                ));
             }
             let scaled = c_j.scale(&lambdas[k]);
             ccs[b] = Some(match ccs[b].take() {
@@ -805,9 +861,7 @@ pub fn generate_batch_with_committee(
             let i = ids[k];
             (0..count)
                 .map(|b| {
-                    let c_share = (0..n)
-                        .map(|d| lambdas[d] * resh_shares[d][b][k])
-                        .fold(Scalar::ZERO, |acc, x| acc + x);
+                    let c_share = recombine_batch_share(&lambdas, &resh_shares, b, k);
                     (
                         TripleShare {
                             index: i,
@@ -950,18 +1004,7 @@ pub fn generate_packed_with_committee(
         let base_b = cb.eval_at(j); // β_j·G
         let (x1, x2, proof) = &proofs[k];
         let c_j = &resh_coms[k];
-        if *x1 != base_a
-            || *x2 != c_j.points[0]
-            || !dleq::verify(
-                sid,
-                tags::TRIPLE_PRODUCT,
-                &ProjectivePoint::GENERATOR,
-                x1,
-                &base_b,
-                x2,
-                proof,
-            )
-        {
+        if !product_proof_valid(sid, base_a, base_b, c_j.points[0], x1, x2, proof) {
             // F3: invalid DLEQ product proof — the prover is blamed.
             return Err(Error::Abort {
                 abort: IdentifiableAbort {
@@ -991,19 +1034,18 @@ pub fn generate_packed_with_committee(
                 });
             }
         }
-        for (v, &s) in resh_shares[k].iter().enumerate() {
+        let (_, _, _, first_invalid) = classify_reshares(c_j, ids, &resh_shares[k]);
+        if let Some(v) = first_invalid {
             let i = ids[v];
-            if !c_j.verify_share(i, &s) {
-                // §6.1 complaint on the re-shared share (F2), as in
-                // `generate_with_committee`.
-                return Err(resolve_complaint(
-                    Phase::Triples,
-                    c_j,
-                    j,
-                    i,
-                    &resh_shares[k][v],
-                ));
-            }
+            // §6.1 complaint on the re-shared share (F2), as in
+            // `generate_with_committee`.
+            return Err(resolve_complaint(
+                Phase::Triples,
+                c_j,
+                j,
+                i,
+                &resh_shares[k][v],
+            ));
         }
         for (b, acc) in ccs.iter_mut().enumerate() {
             let scaled = c_j.scale(&slot_lambdas[b][k]);
@@ -1027,9 +1069,7 @@ pub fn generate_packed_with_committee(
             let i = ids[k];
             (0..b_pack)
                 .map(|b| {
-                    let c_share = (0..n)
-                        .map(|d| slot_lambdas[b][d] * resh_shares[d][k])
-                        .fold(Scalar::ZERO, |acc, x| acc + x);
+                    let c_share = recombine_share(&slot_lambdas[b], &resh_shares, k);
                     (
                         TripleShare {
                             index: i,

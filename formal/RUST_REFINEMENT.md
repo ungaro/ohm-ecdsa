@@ -7,11 +7,15 @@ currently a claim of full Rust implementation equivalence.
 
 `hax.toml` pins two narrow scenarios:
 
-- `sign-share`: extracts `sign_share`, `sign::combine`, `open::open`,
-  `open_at`, and `open_robust`, together with the required VSS helpers,
-  commitment evaluation, share verification, scaling, zero-padded addition,
-  verified share filtering, quorum checks, truncation, and Shamir
-  interpolation.
+- `sign-share`: despite its historical name, this scenario now covers the
+  extracted pure protocol kernels: `sign_share`, `sign::combine`, `open::open`,
+  `open_at`, `open_robust`, DLEQ `prove`/`verify`/`verify_batch`, the triple
+  factory's T3 product/share checks and weighted recombination, presign's
+  Beaver share/commitment formulas and nonce-point check, and committee
+  refresh/re-sharing formulas. It also extracts the required VSS helpers,
+  including constant-term addition, commitment evaluation, share verification,
+  scaling, zero-padded addition, verified share filtering, quorum checks,
+  truncation, and Shamir interpolation.
 - `shamir-lagrange`: extracts `lagrange_coeffs_at`, `interpolate_at`, and
   `interpolate_at_zero`, targeting explicit finite products and weighted sums.
 
@@ -91,18 +95,82 @@ The `sign-share` package proves `ohm_ecdsa.sign_share_correct`: extracted
 - `combine_success`, `combine_aborts_of_invalid`, and `combine_not_enough`: the
   same three branches for the public `sign::combine` wrapper at point zero,
   under the explicit signing commitment `m·A[u] + r·A[z]`.
+- `prove_correct`, `verify_eq`, and `prove_verify_complete`: extracted DLEQ
+  proving computes the specified Chaum–Pedersen response, verification is
+  exactly the two group equations, and honestly generated proofs verify;
+- `verify_batch_length_mismatch` and `verify_batch_complete`: unequal batch
+  lengths reject, and an all-valid equal-length batch passes aggregate
+  verification when its allocation bound holds;
+- `verify_batch_false_has_invalid`: aggregate rejection yields a particular
+  invalid statement/proof pair, supplying the witness needed by the triple
+  factory's per-proof fallback. This is not a standalone proof of aggregate
+  soundness for accepting executions.
+- `add_const_loop_spec` and `add_const_correct`: constant-term commitment
+  addition preserves all nonconstant coefficients and the vector length;
+- `product_proof_valid_eq`, `batch_product_proof_valid_of_aggregate_false`,
+  and `batch_product_proof_valid_of_aggregate_true`: the triple factory's F3
+  check is exactly its two public bindings plus individual DLEQ verification,
+  with the aggregate fast path and individual fallback distinguished;
+- `classify_reshares_loop_spec` and `classify_reshares_correct`: the common
+  fail-fast/robust T3 scan returns exactly the valid parties, valid scalars,
+  blamed receivers, and first invalid receiver position in input order;
+- `recombine_share_loop_spec`/`recombine_share_correct` and their batch
+  counterparts: output shares are the explicit Lagrange-weighted dealer-share
+  sums, with shortest-input zip behavior and explicit receiver/batch bounds;
+- `beaver_opening_share_correct` and `beaver_opening_commitment_correct`:
+  presign Beaver consumption computes `c + δb + εa + δε` and the corresponding
+  homomorphic commitment, including the public `δε` constant;
+- `nonce_point_valid_eq`: P3 accepts exactly `R_j = EvalCom(A[k], j)`;
+- `refreshed_share_correct`, `refresh_zero_constant_valid_eq`,
+  `reshare_commitment_valid_eq`, and `reshare_share_correct`: committee
+  maintenance computes `x'_j = x_j + z_j`, checks the public zero-constant and
+  old-share bindings, and returns `Σ_j λ_j·p_j(m)`.
 
 The proofs are in the packages' respective
 `Verification/ProofObligations.lean` files. Their list-indexed specifications
-mirror the main `OhmEcdsa/Shamir.lean` development. The generated packages use
-separate builds and do not import that package, so no direct cross-package
-equality theorem is claimed. The signing package contains its own checked copy
-of the required Shamir results rather than relying on an unverified linkage.
-The opening membership theorems connect the extracted filters to the
-`acceptedSenders`/`rejectedSenders` specifications at the statement level;
-`robust_open_correct` in the main package supplies the separate polynomial,
-honest-majority reconstruction theorem. This is not a direct cross-package
-equality or an import of that theorem into the extraction package.
+mirror the main `OhmEcdsa/Shamir.lean` development. The signing package imports
+the shared `ShamirLagrange` package rather than carrying a second copy of its
+Shamir development.
+
+The `proofs/bridge/lean` package imports both the extraction packages and the
+main formal development. It directly proves:
+
+- `lagrangeCoefficient_bridge`, `interpolationSpec_eq_explicit_sum`, and
+  `interpolationSpec_eq_reconstruct`: the extracted finite-product and
+  weighted-sum specifications are the main development's Lagrange coefficient
+  and reconstruction, using `OhmEcdsa.reconstruct_eq_explicit_sum` directly;
+- `acceptedSenders_bridge`, `rejectedSenders_bridge`, and their party-id image
+  forms: extracted opening filters are the main model's accepted/rejected
+  sender sets on the ordered entry-list representation;
+- `verify_true_iff_main_accepts` and `verify_complete_via_main`: extracted DLEQ
+  verification is the main two-sided predicate, and main-model completeness
+  implies acceptance by the extracted verifier;
+- `batchPairValid_iff_main_accepts` and `verify_batch_complete_via_main`:
+  main-model validity of every batch pair implies extracted aggregate
+  acceptance.
+- `classify_reshares_main_sets`: the actual extracted T3 classifier returns
+  the main model's accepted/rejected sender sets, ready for
+  `robust_triple_factory_correct`; `product_proof_valid_main` identifies F3
+  verification with the main DLEQ predicate;
+- `weightedColumnSum_map_main_sum` and
+  `weightedColumnSum_eq_degreeReduction_eval`: extracted receiver-share
+  recombination is evaluation of the main degree-reduced polynomial;
+- `beaver_opening_share_main`: extracted presign Beaver consumption returns
+  `opening.right * opening.left` via the main `BeaverOpening.result_eq`
+  theorem; `nonce_point_valid_main` identifies the nonce check with main
+  commitment-polynomial evaluation;
+- `refreshed_share_main`, `reshare_share_main`, and
+  `reshare_commitment_valid_main`: extracted committee-maintenance formulas
+  are the main refreshed/degree-reduced polynomial evaluations and public
+  dealer binding.
+
+The bridge compiles its required source modules with Lean 4.35 because the
+pinned Aeneas revision requires that toolchain; the main package continues to
+build natively with Lean 4.36. `robust_open_correct` and the triple-factory
+theorems remain separate polynomial-level results: the bridge identifies the
+extracted specifications with their main-model formulas, while the main
+package supplies reconstruction and robustness under their explicit quorum
+and degree hypotheses.
 
 The checked principal theorems report only `propext`, `Classical.choice`
 (displayed as `choice` in the signing package), and `Quot.sound` from
@@ -125,6 +193,18 @@ must remain explicit in any resulting theorem:
   iterator; ordering is preserved by the supplied entry list, while key
   uniqueness is an explicit hypothesis of the disjointness theorem rather than
   an encoded type invariant;
+- the DLEQ challenge and batch-weight functions are deterministic functional
+  models, not SHA-256 implementations or random-oracle security proofs; RNG
+  sampling is a state-transition contract, not a uniformity or CSPRNG proof;
+- the Rust `batch_equations` loop remains opaque because Aeneas cannot
+  translate its nested borrow structure. Its Lean definition computes the
+  specified weighted equations and allocation-overflow behavior, but that loop
+  body is not extraction-verified;
+- full commit–reveal/RNG orchestration for keygen, triple generation, presign,
+  refresh, and re-sharing is not extraction-verified. The pinned Aeneas backend
+  rejects early returns inside those loops. The checked protocol coverage is
+  the pure T3, Beaver, nonce-check, refresh, and re-sharing kernels above, not
+  a whole-session refinement theorem;
 - the ASCII model of the static abort-detail string conversion;
 - panic freedom beyond the proved cases; other functions and failure sources
   need separate proofs;

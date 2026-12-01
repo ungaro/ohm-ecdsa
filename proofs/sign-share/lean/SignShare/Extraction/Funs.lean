@@ -29,6 +29,140 @@ noncomputable section
 
 namespace ohm_ecdsa
 
+/-- [ohm_ecdsa::tags::TRIPLE_PRODUCT]
+    Source: 'src/lib.rs', lines 147:4-147:71
+    Visibility: public -/
+@[global_simps, irreducible]
+def tags.TRIPLE_PRODUCT : RustM (Slice Std.U8) :=
+  core.array.Array.as_slice
+    (Array.make 29#usize [
+      79#u8, 72#u8, 77#u8, 45#u8, 69#u8, 67#u8, 68#u8, 83#u8, 65#u8, 47#u8,
+      118#u8, 48#u8, 46#u8, 49#u8, 47#u8, 116#u8, 114#u8, 105#u8, 112#u8,
+      108#u8, 101#u8, 45#u8, 112#u8, 114#u8, 111#u8, 100#u8, 117#u8, 99#u8,
+      116#u8
+      ])
+
+/-- [ohm_ecdsa::primitives::dleq::prove]:
+    Source: 'src/primitives/dleq.rs', lines 51:0-67:1
+    Visibility: public -/
+def primitives.dleq.prove
+  {T0 : Type _} (rand_coreRngCoreInst : rand_core.RngCore T0)
+  (sid : Slice Std.U8) (tag : Slice Std.U8) (x : k256.arithmetic.scalar.Scalar)
+  (g1 : k256.arithmetic.projective.ProjectivePoint)
+  (g2 : k256.arithmetic.projective.ProjectivePoint) (rng : T0) :
+  RustM ((k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.projective.ProjectivePoint × primitives.dleq.DleqProof) ×
+    T0)
+  := do
+  let x1 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+      g1 x
+  let x2 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+      g2 x
+  let (w, rng1) ←
+    k256.arithmetic.scalar.Scalar.Insts.FfField.random
+      (rand_core.MutAR.Insts.Rand_coreRngCore rand_coreRngCoreInst) rng
+  let t1 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+      g1 w
+  let t2 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+      g2 w
+  let c ← primitives.dleq.challenge sid tag g1 x1 g2 x2 t1 t2
+  let s ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulShared0ScalarScalar.mul
+      c x
+  let z ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add w s
+  ok ((x1, x2, { t1, t2, z }), rng1)
+
+/-- [ohm_ecdsa::primitives::dleq::verify]:
+    Source: 'src/primitives/dleq.rs', lines 70:0-81:1
+    Visibility: public -/
+def primitives.dleq.verify
+  (sid : Slice Std.U8) (tag : Slice Std.U8)
+  (g1 : k256.arithmetic.projective.ProjectivePoint)
+  (x1 : k256.arithmetic.projective.ProjectivePoint)
+  (g2 : k256.arithmetic.projective.ProjectivePoint)
+  (x2 : k256.arithmetic.projective.ProjectivePoint)
+  (proof : primitives.dleq.DleqProof) :
+  RustM Bool
+  := do
+  let c ← primitives.dleq.challenge sid tag g1 x1 g2 x2 proof.t1 proof.t2
+  let pp ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+      g1 proof.z
+  let pp1 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+      x1 c
+  let pp2 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddProjectivePointProjectivePoint.add
+      proof.t1 pp1
+  let b ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+      pp pp2
+  if b
+  then
+    let pp3 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+        g2 proof.z
+    let pp4 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+        x2 c
+    let pp5 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddProjectivePointProjectivePoint.add
+        proof.t2 pp4
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+      pp3 pp5
+  else ok false
+
+/-- [ohm_ecdsa::primitives::dleq::verify_batch]:
+    Source: 'src/primitives/dleq.rs', lines 208:0-226:1
+    Visibility: public -/
+def primitives.dleq.verify_batch
+  (sid : Slice Std.U8) (tag : Slice Std.U8) (prover : Std.Usize)
+  (statements : Slice (k256.arithmetic.projective.ProjectivePoint ×
+  k256.arithmetic.projective.ProjectivePoint ×
+  k256.arithmetic.projective.ProjectivePoint ×
+  k256.arithmetic.projective.ProjectivePoint))
+  (proofs : Slice primitives.dleq.DleqProof) :
+  RustM Bool
+  := do
+  let i ← core.slice.Slice.len statements
+  let i1 ← core.slice.Slice.len proofs
+  if i != i1
+  then ok false
+  else
+    let (eq1, eq2) ←
+      primitives.dleq.batch_equations sid tag prover statements proofs
+    let s ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+        (core.ops.range.RangeFull.Insts.CoreSliceIndexSliceIndexSliceSlice
+        (k256.arithmetic.projective.ProjectivePoint ×
+        k256.arithmetic.scalar.Scalar)) eq1 ()
+    let pp ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.Elliptic_curveOpsLinearCombinationExtSlicePairProjectivePointScalarAffinePointScalarGenericArrayU8UIntUIntUIntUIntUIntUIntUTermB1B0B0B0B0B0GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplOddU8ArrayU80.lincomb_ext
+        s
+    let pp1 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreDefaultDefault.default
+    let b ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+        pp pp1
+    if b
+    then
+      let s1 ←
+        alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+          (core.ops.range.RangeFull.Insts.CoreSliceIndexSliceIndexSliceSlice
+          (k256.arithmetic.projective.ProjectivePoint ×
+          k256.arithmetic.scalar.Scalar)) eq2 ()
+      let pp2 ←
+        k256.arithmetic.projective.ProjectivePoint.Insts.Elliptic_curveOpsLinearCombinationExtSlicePairProjectivePointScalarAffinePointScalarGenericArrayU8UIntUIntUIntUIntUIntUIntUTermB1B0B0B0B0B0GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplEvenU8GenericArrayImplOddU8ArrayU80.lincomb_ext
+          s1
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+        pp2 pp1
+    else ok false
+
 /-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop body 0:
     Source: 'src/primitives/vss.rs', lines 40:8-43:9
     Visibility: public -/
@@ -117,217 +251,6 @@ def primitives.vss.FeldmanCommitment.verify_share
   let pp2 ← primitives.vss.FeldmanCommitment.eval_at self j
   k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
     pp1 pp2
-
-/-- [ohm_ecdsa::primitives::shamir::lagrange_coeffs_at]: loop body 1:
-    Source: 'src/primitives/shamir.rs', lines 113:8-120:9
-    Visibility: public -/
-@[rust_loop_body]
-def primitives.shamir.lagrange_coeffs_at_loop0_loop0.body
-  (x : k256.arithmetic.scalar.Scalar) (i : Std.Usize)
-  (xi : k256.arithmetic.scalar.Scalar)
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  Std.Usize)) (num : k256.arithmetic.scalar.Scalar)
-  (den : k256.arithmetic.scalar.Scalar) :
-  RustM (ControlFlow ((core.iter.adapters.enumerate.Enumerate
-    (core.slice.iter.Iter Std.Usize)) × k256.arithmetic.scalar.Scalar ×
-    k256.arithmetic.scalar.Scalar) (k256.arithmetic.scalar.Scalar ×
-    k256.arithmetic.scalar.Scalar))
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      Std.Usize) iter
-  match o with
-  | core.option.Option.None => ok (done (num, den))
-  | core.option.Option.Some p =>
-    let (k, pk) := p
-    if k = i
-    then ok (cont (iter1, num, den))
-    else
-      let i1 ← lift (UScalar.cast .U64 pk)
-      let xk ← k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from i1
-      let s ←
-        k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithSubScalarScalar.sub x
-          xk
-      let num1 ←
-        k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignScalar.mul_assign
-          num s
-      let s1 ←
-        k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithSubScalarScalar.sub xi
-          xk
-      let den1 ←
-        k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignScalar.mul_assign
-          den s1
-      ok (cont (iter1, num1, den1))
-
-/-- [ohm_ecdsa::primitives::shamir::lagrange_coeffs_at]: loop 1:
-    Source: 'src/primitives/shamir.rs', lines 113:8-120:9
-    Visibility: public -/
-@[rust_loop]
-def primitives.shamir.lagrange_coeffs_at_loop0_loop0
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  Std.Usize)) (x : k256.arithmetic.scalar.Scalar) (i : Std.Usize)
-  (xi : k256.arithmetic.scalar.Scalar) (num : k256.arithmetic.scalar.Scalar)
-  (den : k256.arithmetic.scalar.Scalar) :
-  RustM (k256.arithmetic.scalar.Scalar × k256.arithmetic.scalar.Scalar)
-  := do
-  loop
-    (fun (iter1, num1, den1) =>
-      primitives.shamir.lagrange_coeffs_at_loop0_loop0.body x i xi iter1 num1
-      den1)
-    (iter, num, den)
-
-/-- [ohm_ecdsa::primitives::shamir::lagrange_coeffs_at]: loop body 0:
-    Source: 'src/primitives/shamir.rs', lines 109:4-123:5
-    Visibility: public -/
-@[rust_loop_body]
-def primitives.shamir.lagrange_coeffs_at_loop0.body
-  (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  Std.Usize)) (out : alloc.vec.Vec k256.arithmetic.scalar.Scalar) :
-  RustM (ControlFlow ((core.iter.adapters.enumerate.Enumerate
-    (core.slice.iter.Iter Std.Usize)) × (alloc.vec.Vec
-    k256.arithmetic.scalar.Scalar)) (alloc.vec.Vec
-    k256.arithmetic.scalar.Scalar))
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      Std.Usize) iter
-  match o with
-  | core.option.Option.None => ok (done out)
-  | core.option.Option.Some p =>
-    let (i, pi) := p
-    let i1 ← lift (UScalar.cast .U64 pi)
-    let xi ← k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from i1
-    let num ← k256.arithmetic.scalar.Scalar.ONE
-    let i2 ← core.slice.Slice.iter parties
-    let iter2 ←
-      core.iter.traits.iterator.Iterator.enumerate.default
-        (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-        Std.Usize) i2
-    let (num1, den) ←
-      primitives.shamir.lagrange_coeffs_at_loop0_loop0 iter2 x i xi num num
-    let co ← k256.arithmetic.scalar.Scalar.invert den
-    let o1 ← subtle.core.option.Option.Insts.CoreConvertFromCtOption.from co
-    let den_inv ←
-      core.option.Option.expect o1 (toStr "party indices must be distinct")
-    let s ←
-      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul num1
-        den_inv
-    let out1 ← alloc.vec.Vec.push out s
-    ok (cont (iter1, out1))
-
-/-- [ohm_ecdsa::primitives::shamir::lagrange_coeffs_at]: loop 0:
-    Source: 'src/primitives/shamir.rs', lines 109:4-123:5
-    Visibility: public -/
-@[rust_loop]
-def primitives.shamir.lagrange_coeffs_at_loop0
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  Std.Usize)) (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
-  (out : alloc.vec.Vec k256.arithmetic.scalar.Scalar) :
-  RustM (alloc.vec.Vec k256.arithmetic.scalar.Scalar)
-  := do
-  loop
-    (fun (iter1, out1) => primitives.shamir.lagrange_coeffs_at_loop0.body x
-      parties iter1 out1)
-    (iter, out)
-
-/-- [ohm_ecdsa::primitives::shamir::lagrange_coeffs_at]:
-    Source: 'src/primitives/shamir.rs', lines 107:0-125:1
-    Visibility: public -/
-def primitives.shamir.lagrange_coeffs_at
-  (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize) :
-  RustM (alloc.vec.Vec k256.arithmetic.scalar.Scalar)
-  := do
-  let i ← core.slice.Slice.len parties
-  let out ← alloc.vec.Vec.with_capacity k256.arithmetic.scalar.Scalar i
-  let i1 ← core.slice.Slice.iter parties
-  let iter ←
-    core.iter.traits.iterator.Iterator.enumerate.default
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      Std.Usize) i1
-  primitives.shamir.lagrange_coeffs_at_loop0 iter x parties out
-
-/-- [ohm_ecdsa::primitives::shamir::interpolate_at]: loop body 0:
-    Source: 'src/primitives/shamir.rs', lines 137:4-139:5
-    Visibility: public -/
-@[rust_loop_body]
-def primitives.shamir.interpolate_at_loop.body
-  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
-  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
-  k256.arithmetic.scalar.Scalar)) (acc : k256.arithmetic.scalar.Scalar) :
-  RustM (ControlFlow ((core.iter.adapters.zip.Zip (core.slice.iter.Iter
-    k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
-    k256.arithmetic.scalar.Scalar)) × k256.arithmetic.scalar.Scalar)
-    k256.arithmetic.scalar.Scalar)
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      k256.arithmetic.scalar.Scalar)
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      k256.arithmetic.scalar.Scalar) iter
-  match o with
-  | core.option.Option.None => ok (done acc)
-  | core.option.Option.Some p =>
-    let (l, s) := p
-    let s1 ←
-      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul l s
-    let acc1 ←
-      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
-        acc s1
-    ok (cont (iter1, acc1))
-
-/-- [ohm_ecdsa::primitives::shamir::interpolate_at]: loop 0:
-    Source: 'src/primitives/shamir.rs', lines 137:4-139:5
-    Visibility: public -/
-@[rust_loop]
-def primitives.shamir.interpolate_at_loop
-  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
-  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
-  k256.arithmetic.scalar.Scalar)) (acc : k256.arithmetic.scalar.Scalar) :
-  RustM k256.arithmetic.scalar.Scalar
-  := do
-  loop
-    (fun (iter1, acc1) => primitives.shamir.interpolate_at_loop.body iter1
-      acc1)
-    (iter, acc)
-
-/-- [ohm_ecdsa::primitives::shamir::interpolate_at]:
-    Source: 'src/primitives/shamir.rs', lines 133:0-141:1
-    Visibility: public -/
-def primitives.shamir.interpolate_at
-  (x : k256.arithmetic.scalar.Scalar) (parties : Slice Std.Usize)
-  (shares : Slice k256.arithmetic.scalar.Scalar) :
-  RustM k256.arithmetic.scalar.Scalar
-  := do
-  let left_val ← core.slice.Slice.len parties
-  let right_val ← core.slice.Slice.len shares
-  massert (left_val = right_val)
-  let lambdas ← primitives.shamir.lagrange_coeffs_at x parties
-  let acc ← k256.arithmetic.scalar.Scalar.ZERO
-  let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref lambdas
-  let i ← core.slice.Slice.iter s
-  let i1 ← core.slice.Slice.iter shares
-  let iter ←
-    core.iter.traits.iterator.Iterator.zip.default
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      k256.arithmetic.scalar.Scalar)
-      (core.iter.traits.collect.IntoIterator.Blanket
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      k256.arithmetic.scalar.Scalar)) i i1
-  primitives.shamir.interpolate_at_loop iter acc
-
-/-- [ohm_ecdsa::primitives::shamir::interpolate_at_zero]:
-    Source: 'src/primitives/shamir.rs', lines 128:0-130:1
-    Visibility: public -/
-def primitives.shamir.interpolate_at_zero
-  (parties : Slice Std.Usize) (shares : Slice k256.arithmetic.scalar.Scalar) :
-  RustM k256.arithmetic.scalar.Scalar
-  := do
-  let s ← k256.arithmetic.scalar.Scalar.ZERO
-  primitives.shamir.interpolate_at s parties shares
 
 /-- [ohm_ecdsa::primitives::open::open_at]: loop body 0:
     Source: 'src/primitives/open.rs', lines 52:4-59:5
@@ -662,6 +585,219 @@ def primitives.vss.FeldmanCommitment.scale
   let points1 ← primitives.vss.FeldmanCommitment.scale_loop iter c points
   ok { points := points1 }
 
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add_const]: loop body 0:
+    Source: 'src/primitives/vss.rs', lines 85:8-92:9
+    Visibility: public -/
+@[rust_loop_body]
+def primitives.vss.FeldmanCommitment.add_const_loop.body
+  (c : k256.arithmetic.scalar.Scalar)
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  (first : Bool) :
+  RustM (ControlFlow ((core.slice.iter.Iter
+    k256.arithmetic.projective.ProjectivePoint) × (alloc.vec.Vec
+    k256.arithmetic.projective.ProjectivePoint) × Bool) (alloc.vec.Vec
+    k256.arithmetic.projective.ProjectivePoint))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done points)
+  | core.option.Option.Some p =>
+    if first
+    then
+      let pp ← k256.arithmetic.projective.ProjectivePoint.GENERATOR
+      let pp1 ←
+        k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+          pp c
+      let pp2 ←
+        k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddProjectivePointProjectivePoint.add
+          p pp1
+      let points1 ← alloc.vec.Vec.push points pp2
+      ok (cont (iter1, points1, false))
+    else
+      let points1 ← alloc.vec.Vec.push points p
+      ok (cont (iter1, points1, first))
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add_const]: loop 0:
+    Source: 'src/primitives/vss.rs', lines 85:8-92:9
+    Visibility: public -/
+@[rust_loop]
+def primitives.vss.FeldmanCommitment.add_const_loop
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (c : k256.arithmetic.scalar.Scalar)
+  (points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  (first : Bool) :
+  RustM (alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  := do
+  loop
+    (fun (iter1, points1, first1) =>
+      primitives.vss.FeldmanCommitment.add_const_loop.body c iter1 points1
+      first1)
+    (iter, points, first)
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add_const]:
+    Source: 'src/primitives/vss.rs', lines 82:4-94:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.add_const
+  (self : primitives.vss.FeldmanCommitment) (c : k256.arithmetic.scalar.Scalar)
+  :
+  RustM primitives.vss.FeldmanCommitment
+  := do
+  let i ← alloc.vec.Vec.len self.points
+  let points ←
+    alloc.vec.Vec.with_capacity k256.arithmetic.projective.ProjectivePoint i
+  let iter ←
+    alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      self.points
+  let points1 ←
+    primitives.vss.FeldmanCommitment.add_const_loop iter c points true
+  ok { points := points1 }
+
+/-- [ohm_ecdsa::protocol::presign::beaver_opening_share]:
+    Source: 'src/protocol/presign.rs', lines 138:0-140:1 -/
+def protocol.presign.beaver_opening_share
+  (triple : protocol.triples.TripleShare)
+  (delta : k256.arithmetic.scalar.Scalar)
+  (epsilon : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  let s ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul delta
+      triple.b
+  let s1 ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add
+      triple.c s
+  let s2 ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul epsilon
+      triple.a
+  let s3 ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add s1 s2
+  let s4 ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul delta
+      epsilon
+  k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add s3 s4
+
+/-- [ohm_ecdsa::protocol::presign::beaver_opening_commitment]:
+    Source: 'src/protocol/presign.rs', lines 144:0-154:1 -/
+def protocol.presign.beaver_opening_commitment
+  («public» : protocol.triples.TriplePublic)
+  (delta : k256.arithmetic.scalar.Scalar)
+  (epsilon : k256.arithmetic.scalar.Scalar) :
+  RustM primitives.vss.FeldmanCommitment
+  := do
+  let fc ← primitives.vss.FeldmanCommitment.scale «public».cb delta
+  let fc1 ← primitives.vss.FeldmanCommitment.add «public».cc fc
+  let fc2 ← primitives.vss.FeldmanCommitment.scale «public».ca epsilon
+  let fc3 ← primitives.vss.FeldmanCommitment.add fc1 fc2
+  let s ←
+    k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul delta
+      epsilon
+  primitives.vss.FeldmanCommitment.add_const fc3 s
+
+/-- [ohm_ecdsa::protocol::presign::nonce_point_valid]:
+    Source: 'src/protocol/presign.rs', lines 157:0-159:1 -/
+def protocol.presign.nonce_point_valid
+  (r_j : k256.arithmetic.projective.ProjectivePoint)
+  (k_com : primitives.vss.FeldmanCommitment) (j : Std.Usize) :
+  RustM Bool
+  := do
+  let pp ← primitives.vss.FeldmanCommitment.eval_at k_com j
+  k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+    r_j pp
+
+/-- [ohm_ecdsa::protocol::refresh::refreshed_share]:
+    Source: 'src/protocol/refresh.rs', lines 37:0-39:1 -/
+def protocol.refresh.refreshed_share
+  (old_share : k256.arithmetic.scalar.Scalar)
+  (zero_share : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add old_share
+    zero_share
+
+/-- [ohm_ecdsa::protocol::refresh::refresh_zero_constant_valid]:
+    Source: 'src/protocol/refresh.rs', lines 42:0-44:1 -/
+def protocol.refresh.refresh_zero_constant_valid
+  (constant : k256.arithmetic.projective.ProjectivePoint) : RustM Bool := do
+  let pp ← k256.arithmetic.projective.ProjectivePoint.IDENTITY
+  k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+    constant pp
+
+/-- [ohm_ecdsa::protocol::refresh::reshare_commitment_valid]:
+    Source: 'src/protocol/refresh.rs', lines 47:0-53:1 -/
+def protocol.refresh.reshare_commitment_valid
+  (dealer_constant : k256.arithmetic.projective.ProjectivePoint)
+  (x_com : primitives.vss.FeldmanCommitment) (dealer : Std.Usize) :
+  RustM Bool
+  := do
+  let pp ← primitives.vss.FeldmanCommitment.eval_at x_com dealer
+  k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+    dealer_constant pp
+
+/-- [ohm_ecdsa::protocol::refresh::reshare_share]: loop body 0:
+    Source: 'src/protocol/refresh.rs', lines 58:4-60:5 -/
+@[rust_loop_body]
+def protocol.refresh.reshare_share_loop.body
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar)) (share : k256.arithmetic.scalar.Scalar) :
+  RustM (ControlFlow ((core.iter.adapters.zip.Zip (core.slice.iter.Iter
+    k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+    k256.arithmetic.scalar.Scalar)) × k256.arithmetic.scalar.Scalar)
+    k256.arithmetic.scalar.Scalar)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar) iter
+  match o with
+  | core.option.Option.None => ok (done share)
+  | core.option.Option.Some p =>
+    let (lambda, subshare) := p
+    let s ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
+        lambda subshare
+    let share1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+        share s
+    ok (cont (iter1, share1))
+
+/-- [ohm_ecdsa::protocol::refresh::reshare_share]: loop 0:
+    Source: 'src/protocol/refresh.rs', lines 58:4-60:5 -/
+@[rust_loop]
+def protocol.refresh.reshare_share_loop
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar)) (share : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  loop
+    (fun (iter1, share1) => protocol.refresh.reshare_share_loop.body iter1
+      share1)
+    (iter, share)
+
+/-- [ohm_ecdsa::protocol::refresh::reshare_share]:
+    Source: 'src/protocol/refresh.rs', lines 56:0-62:1 -/
+def protocol.refresh.reshare_share
+  (lambdas : Slice k256.arithmetic.scalar.Scalar)
+  (shares : Slice k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  let share ← k256.arithmetic.scalar.Scalar.ZERO
+  let i ← core.slice.Slice.iter lambdas
+  let i1 ← core.slice.Slice.iter shares
+  let iter ←
+    core.iter.traits.iterator.Iterator.zip.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.iter.traits.collect.IntoIterator.Blanket
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)) i i1
+  protocol.refresh.reshare_share_loop iter share
+
 /-- [ohm_ecdsa::protocol::sign::sign_share]:
     Source: 'src/protocol/sign.rs', lines 55:0-60:1
     Visibility: public -/
@@ -808,5 +944,284 @@ def protocol.sign.combine
   := do
   let s ← k256.arithmetic.scalar.Scalar.ZERO
   protocol.sign.combine_at params.t s «meta» m shares
+
+/-- [ohm_ecdsa::protocol::triples::product_proof_valid]:
+    Source: 'src/protocol/triples.rs', lines 276:0-296:1 -/
+def protocol.triples.product_proof_valid
+  (sid : Slice Std.U8) (base_a : k256.arithmetic.projective.ProjectivePoint)
+  (base_b : k256.arithmetic.projective.ProjectivePoint)
+  (committed_product : k256.arithmetic.projective.ProjectivePoint)
+  (x1 : k256.arithmetic.projective.ProjectivePoint)
+  (x2 : k256.arithmetic.projective.ProjectivePoint)
+  (proof : primitives.dleq.DleqProof) :
+  RustM Bool
+  := do
+  let b ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+      x1 base_a
+  if b
+  then
+    let b1 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+        x2 committed_product
+    if b1
+    then
+      let s ← tags.TRIPLE_PRODUCT
+      let pp ← k256.arithmetic.projective.ProjectivePoint.GENERATOR
+      primitives.dleq.verify sid s pp x1 base_b x2 proof
+    else ok false
+  else ok false
+
+/-- [ohm_ecdsa::protocol::triples::batch_product_proof_valid]:
+    Source: 'src/protocol/triples.rs', lines 301:0-316:1 -/
+def protocol.triples.batch_product_proof_valid
+  (aggregate_ok : Bool) (sid : Slice Std.U8)
+  (base_a : k256.arithmetic.projective.ProjectivePoint)
+  (base_b : k256.arithmetic.projective.ProjectivePoint)
+  (committed_product : k256.arithmetic.projective.ProjectivePoint)
+  (x1 : k256.arithmetic.projective.ProjectivePoint)
+  (x2 : k256.arithmetic.projective.ProjectivePoint)
+  (proof : primitives.dleq.DleqProof) :
+  RustM Bool
+  := do
+  if aggregate_ok
+  then
+    let b ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+        x1 base_a
+    if b
+    then
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+        x2 committed_product
+    else ok false
+  else
+    protocol.triples.product_proof_valid sid base_a base_b committed_product x1
+      x2 proof
+
+/-- [ohm_ecdsa::protocol::triples::classify_reshares]: loop body 0:
+    Source: 'src/protocol/triples.rs', lines 331:4-342:5 -/
+@[rust_loop_body]
+def protocol.triples.classify_reshares_loop.body
+  (com : primitives.vss.FeldmanCommitment) (ids : Slice Std.Usize)
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar)) (valid_parties : alloc.vec.Vec Std.Usize)
+  (valid_shares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+  (victims : alloc.vec.Vec Std.Usize)
+  (first_invalid : core.option.Option Std.Usize) :
+  RustM (ControlFlow ((core.iter.adapters.enumerate.Enumerate
+    (core.slice.iter.Iter k256.arithmetic.scalar.Scalar)) × (alloc.vec.Vec
+    Std.Usize) × (alloc.vec.Vec k256.arithmetic.scalar.Scalar) ×
+    (alloc.vec.Vec Std.Usize) × (core.option.Option Std.Usize))
+    ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+    × (alloc.vec.Vec Std.Usize) × (core.option.Option Std.Usize)))
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar) iter
+  match o with
+  | core.option.Option.None =>
+    ok (done (valid_parties, valid_shares, victims, first_invalid))
+  | core.option.Option.Some p =>
+    let (v, share) := p
+    let i ← Slice.index_usize ids v
+    let b ← primitives.vss.FeldmanCommitment.verify_share com i share
+    if b
+    then
+      let valid_parties1 ← alloc.vec.Vec.push valid_parties i
+      let valid_shares1 ← alloc.vec.Vec.push valid_shares share
+      ok (cont (iter1, valid_parties1, valid_shares1, victims, first_invalid))
+    else
+      let b1 ← core.option.Option.is_none first_invalid
+      let first_invalid1 ←
+        if b1
+        then ok (core.option.Option.Some v)
+        else ok first_invalid
+      let victims1 ← alloc.vec.Vec.push victims i
+      ok (cont (iter1, valid_parties, valid_shares, victims1, first_invalid1))
+
+/-- [ohm_ecdsa::protocol::triples::classify_reshares]: loop 0:
+    Source: 'src/protocol/triples.rs', lines 331:4-342:5 -/
+@[rust_loop]
+def protocol.triples.classify_reshares_loop
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar)) (com : primitives.vss.FeldmanCommitment)
+  (ids : Slice Std.Usize) (valid_parties : alloc.vec.Vec Std.Usize)
+  (valid_shares : alloc.vec.Vec k256.arithmetic.scalar.Scalar)
+  (victims : alloc.vec.Vec Std.Usize)
+  (first_invalid : core.option.Option Std.Usize) :
+  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+    k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize) ×
+    (core.option.Option Std.Usize))
+  := do
+  loop
+    (fun (iter1, valid_parties1, valid_shares1, victims1, first_invalid1) =>
+      protocol.triples.classify_reshares_loop.body com ids iter1 valid_parties1
+      valid_shares1 victims1 first_invalid1)
+    (iter, valid_parties, valid_shares, victims, first_invalid)
+
+/-- [ohm_ecdsa::protocol::triples::classify_reshares]:
+    Source: 'src/protocol/triples.rs', lines 322:0-344:1 -/
+def protocol.triples.classify_reshares
+  (com : primitives.vss.FeldmanCommitment) (ids : Slice Std.Usize)
+  (shares : Slice k256.arithmetic.scalar.Scalar) :
+  RustM ((alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+    k256.arithmetic.scalar.Scalar) × (alloc.vec.Vec Std.Usize) ×
+    (core.option.Option Std.Usize))
+  := do
+  let valid_parties ← alloc.vec.Vec.new Std.Usize
+  let valid_shares ← alloc.vec.Vec.new k256.arithmetic.scalar.Scalar
+  let i ← core.slice.Slice.iter shares
+  let iter ←
+    core.iter.traits.iterator.Iterator.enumerate.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar) i
+  protocol.triples.classify_reshares_loop iter com ids valid_parties
+    valid_shares valid_parties core.option.Option.None
+
+/-- [ohm_ecdsa::protocol::triples::recombine_share]: loop body 0:
+    Source: 'src/protocol/triples.rs', lines 349:4-351:5 -/
+@[rust_loop_body]
+def protocol.triples.recombine_share_loop.body
+  (receiver : Std.Usize)
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter (alloc.vec.Vec
+  k256.arithmetic.scalar.Scalar))) (c_share : k256.arithmetic.scalar.Scalar) :
+  RustM (ControlFlow ((core.iter.adapters.zip.Zip (core.slice.iter.Iter
+    k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter (alloc.vec.Vec
+    k256.arithmetic.scalar.Scalar))) × k256.arithmetic.scalar.Scalar)
+    k256.arithmetic.scalar.Scalar)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      (alloc.vec.Vec k256.arithmetic.scalar.Scalar)) iter
+  match o with
+  | core.option.Option.None => ok (done c_share)
+  | core.option.Option.Some p =>
+    let (lambda, dealer_shares) := p
+    let s ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+        (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        k256.arithmetic.scalar.Scalar) dealer_shares receiver
+    let s1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
+        lambda s
+    let c_share1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+        c_share s1
+    ok (cont (iter1, c_share1))
+
+/-- [ohm_ecdsa::protocol::triples::recombine_share]: loop 0:
+    Source: 'src/protocol/triples.rs', lines 349:4-351:5 -/
+@[rust_loop]
+def protocol.triples.recombine_share_loop
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter (alloc.vec.Vec
+  k256.arithmetic.scalar.Scalar))) (receiver : Std.Usize)
+  (c_share : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  loop
+    (fun (iter1, c_share1) => protocol.triples.recombine_share_loop.body
+      receiver iter1 c_share1)
+    (iter, c_share)
+
+/-- [ohm_ecdsa::protocol::triples::recombine_share]:
+    Source: 'src/protocol/triples.rs', lines 347:0-353:1 -/
+def protocol.triples.recombine_share
+  (lambdas : Slice k256.arithmetic.scalar.Scalar)
+  (resh_shares : Slice (alloc.vec.Vec k256.arithmetic.scalar.Scalar))
+  (receiver : Std.Usize) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  let c_share ← k256.arithmetic.scalar.Scalar.ZERO
+  let i ← core.slice.Slice.iter lambdas
+  let i1 ← core.slice.Slice.iter resh_shares
+  let iter ←
+    core.iter.traits.iterator.Iterator.zip.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.iter.traits.collect.IntoIterator.Blanket
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      (alloc.vec.Vec k256.arithmetic.scalar.Scalar))) i i1
+  protocol.triples.recombine_share_loop iter receiver c_share
+
+/-- [ohm_ecdsa::protocol::triples::recombine_batch_share]: loop body 0:
+    Source: 'src/protocol/triples.rs', lines 364:4-366:5 -/
+@[rust_loop_body]
+def protocol.triples.recombine_batch_share_loop.body
+  (batch : Std.Usize) (receiver : Std.Usize)
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter (alloc.vec.Vec
+  (alloc.vec.Vec k256.arithmetic.scalar.Scalar))))
+  (c_share : k256.arithmetic.scalar.Scalar) :
+  RustM (ControlFlow ((core.iter.adapters.zip.Zip (core.slice.iter.Iter
+    k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter (alloc.vec.Vec
+    (alloc.vec.Vec k256.arithmetic.scalar.Scalar)))) ×
+    k256.arithmetic.scalar.Scalar) k256.arithmetic.scalar.Scalar)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      (alloc.vec.Vec (alloc.vec.Vec k256.arithmetic.scalar.Scalar))) iter
+  match o with
+  | core.option.Option.None => ok (done c_share)
+  | core.option.Option.Some p =>
+    let (lambda, dealer_shares) := p
+    let v ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+        (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT (alloc.vec.Vec
+        k256.arithmetic.scalar.Scalar)) dealer_shares batch
+    let s ←
+      alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+        (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        k256.arithmetic.scalar.Scalar) v receiver
+    let s1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
+        lambda s
+    let c_share1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+        c_share s1
+    ok (cont (iter1, c_share1))
+
+/-- [ohm_ecdsa::protocol::triples::recombine_batch_share]: loop 0:
+    Source: 'src/protocol/triples.rs', lines 364:4-366:5 -/
+@[rust_loop]
+def protocol.triples.recombine_batch_share_loop
+  (iter : core.iter.adapters.zip.Zip (core.slice.iter.Iter
+  k256.arithmetic.scalar.Scalar) (core.slice.iter.Iter (alloc.vec.Vec
+  (alloc.vec.Vec k256.arithmetic.scalar.Scalar)))) (batch : Std.Usize)
+  (receiver : Std.Usize) (c_share : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  loop
+    (fun (iter1, c_share1) => protocol.triples.recombine_batch_share_loop.body
+      batch receiver iter1 c_share1)
+    (iter, c_share)
+
+/-- [ohm_ecdsa::protocol::triples::recombine_batch_share]:
+    Source: 'src/protocol/triples.rs', lines 357:0-368:1 -/
+def protocol.triples.recombine_batch_share
+  (lambdas : Slice k256.arithmetic.scalar.Scalar)
+  (resh_shares : Slice (alloc.vec.Vec (alloc.vec.Vec
+  k256.arithmetic.scalar.Scalar))) (batch : Std.Usize) (receiver : Std.Usize) :
+  RustM k256.arithmetic.scalar.Scalar
+  := do
+  let c_share ← k256.arithmetic.scalar.Scalar.ZERO
+  let i ← core.slice.Slice.iter lambdas
+  let i1 ← core.slice.Slice.iter resh_shares
+  let iter ←
+    core.iter.traits.iterator.Iterator.zip.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.scalar.Scalar)
+      (core.iter.traits.collect.IntoIterator.Blanket
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      (alloc.vec.Vec (alloc.vec.Vec k256.arithmetic.scalar.Scalar)))) i i1
+  protocol.triples.recombine_batch_share_loop iter batch receiver c_share
 
 end ohm_ecdsa

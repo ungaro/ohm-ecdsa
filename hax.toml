@@ -9,6 +9,30 @@ include = [
   "ohm_ecdsa::protocol::sign::combine",
   "ohm_ecdsa::primitives::open::open",
   "ohm_ecdsa::primitives::open::open_robust",
+  "ohm_ecdsa::primitives::dleq::prove",
+  "ohm_ecdsa::primitives::dleq::verify",
+  "ohm_ecdsa::primitives::dleq::verify_batch",
+  "ohm_ecdsa::protocol::triples::product_proof_valid",
+  "ohm_ecdsa::protocol::triples::batch_product_proof_valid",
+  "ohm_ecdsa::protocol::triples::classify_reshares",
+  "ohm_ecdsa::protocol::triples::recombine_share",
+  "ohm_ecdsa::protocol::triples::recombine_batch_share",
+  "ohm_ecdsa::protocol::presign::beaver_opening_share",
+  "ohm_ecdsa::protocol::presign::beaver_opening_commitment",
+  "ohm_ecdsa::protocol::presign::nonce_point_valid",
+  "ohm_ecdsa::primitives::vss::FeldmanCommitment::add_const",
+  "ohm_ecdsa::protocol::refresh::refreshed_share",
+  "ohm_ecdsa::protocol::refresh::refresh_zero_constant_valid",
+  "ohm_ecdsa::protocol::refresh::reshare_commitment_valid",
+  "ohm_ecdsa::protocol::refresh::reshare_share",
+]
+opaque = [
+  "ohm_ecdsa::primitives::shamir",
+  "ohm_ecdsa::primitives::dleq::challenge",
+  "ohm_ecdsa::primitives::dleq::batch_rho_base",
+  "ohm_ecdsa::primitives::dleq::batch_rho",
+  "ohm_ecdsa::primitives::dleq::batch_entry",
+  "ohm_ecdsa::primitives::dleq::batch_equations",
 ]
 
 [scenario.shamir-lagrange]
