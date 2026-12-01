@@ -69,6 +69,12 @@ structure Params where
   n : Std.Usize
   t : Std.Usize
 
+/-- [ohm_ecdsa::primitives::vss::FeldmanCommitment]
+    Source: 'src/primitives/vss.rs', lines 14:0-16:1
+    Visibility: public -/
+structure primitives.vss.FeldmanCommitment where
+  points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint
+
 /-- [ohm_ecdsa::protocol::presign::Presignature]
     Source: 'src/protocol/presign.rs', lines 56:0-67:1
     Visibility: public -/

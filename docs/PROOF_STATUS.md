@@ -149,10 +149,11 @@ Tests corroborate behavior; they do not discharge proof obligations.
   duplicate-party input; `interpolate_at` returns the explicit weighted sum for
   equal-length, distinct-party inputs and panics on unequal lengths; and
   `sign::combine` has proved success, identifiable-abort, and
-  insufficient-quorum branches. These use explicit `ZMod q` scalar and
-  exponent-form point models plus documented opaque VSS contracts. This is not
-  full implementation, VSS-body, or k256-internal equivalence; see
-  `formal/RUST_REFINEMENT.md`.
+  insufficient-quorum branches. Feldman evaluation, share verification,
+  commitment scaling, and zero-padded addition are also proved against their
+  mathematical specifications. These use explicit `ZMod q` scalar and
+  exponent-form point models. This is not full implementation or k256-internal
+  equivalence; see `formal/RUST_REFINEMENT.md`.
 - **G1 probe** — `sage analysis/g1_probe.sage` (deterministic, a few
   minutes): small-scale empirical pressure-test of the F-uniformity
   heuristic behind the re-randomization lemma; results and

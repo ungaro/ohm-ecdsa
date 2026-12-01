@@ -7,10 +7,10 @@ currently a claim of full Rust implementation equivalence.
 
 `hax.toml` pins two narrow scenarios:
 
-- `sign-share`: extracts `sign_share` and `sign::combine`, including verified
-  share filtering, quorum checks, truncation, and Shamir interpolation. The VSS
-  helper module is opaque in this scenario and has explicit mathematical
-  contracts, described below.
+- `sign-share`: extracts `sign_share`, `sign::combine`, and the required VSS
+  helpers, including commitment evaluation, share verification, scaling,
+  zero-padded addition, verified share filtering, quorum checks, truncation,
+  and Shamir interpolation.
 - `shamir-lagrange`: extracts `lagrange_coeffs_at`, `interpolate_at`, and
   `interpolate_at_zero`, targeting explicit finite products and weighted sums.
 
@@ -52,6 +52,14 @@ The `sign-share` package proves `ohm_ecdsa.sign_share_correct`: extracted
 `sign_share` preserves the party index and returns exactly
 `signShareSpec m r u z = m·u + r·z`. It also proves:
 
+- `eval_at_point_loop_spec` and `eval_at_point_correct`: commitment evaluation
+  computes the explicit polynomial sum;
+- `eval_at_correct` and `verify_share_correct`: share verification is exactly
+  exponent equality against `EvalCom`;
+- `scale_loop_spec` and `scale_correct`: commitment scaling maps scalar
+  multiplication over every coefficient;
+- `add_loop_spec` and `add_correct`: commitment addition performs componentwise
+  addition with the shorter vector zero-padded, in either length order;
 - `combine_verified_loop_spec`: the filtering loop computes exactly the valid
   parties, valid scalar shares, and blamed parties in input order;
 - `combine_verified_aborts_of_invalid`: any invalid share produces a
@@ -84,14 +92,10 @@ must remain explicit in any resulting theorem:
 - hax/Charon/Aeneas translation and their models of Rust core/std;
 - the `ZMod q` models of k256 scalar conversion, arithmetic, inversion,
   equality, and `CtOption`;
-- the signing package's exponent-form model of the prime-order point group;
-  this is not a verification of k256's affine/projective representation or
-  curve implementation;
-- the signing scenario's opaque VSS contracts: `verify_share` is exponent
-  equality against `EvalCom`, `scale` maps scalar multiplication over all
-  coefficients, and `add` performs componentwise addition with zero-padding.
-  These contracts specify the VSS helper behavior but do not verify the Rust
-  bodies of those helpers;
+- the signing package's exponent-form model of the prime-order point group,
+  including its identity, generator, addition, scalar multiplication, and
+  equality operations; this is not a verification of k256's affine/projective
+  representation or curve implementation;
 - the ASCII model of the static abort-detail string conversion;
 - panic freedom beyond the proved cases; other functions and failure sources
   need separate proofs;
@@ -102,7 +106,7 @@ The checked goals remain deliberately narrow. For `lagrange_coeffs_at`, the two
 top-level theorems cover both sides of the party-list uniqueness split within
 the external model. For `combine`, the theorems cover valid quorum success,
 identifiable abort, and insufficient all-valid inputs, subject to their stated
-validity and nodup preconditions and the opaque VSS contracts.
+validity and nodup preconditions.
 
-No full-crate, full-VSS-body, `k256`-internal, node-transport, or compiled-code
-equivalence is claimed by this track.
+No full-crate, `k256`-internal, node-transport, or compiled-code equivalence is
+claimed by this track.

@@ -110,25 +110,37 @@ theorem ohm_ecdsa.pointListAdd_length_le (xs ys : List k256.arithmetic.projectiv
       simp only [ohm_ecdsa.pointListAdd, List.length_cons]
       omega
 
-/-- The share check is exponent equality against `EvalCom`. -/
-def ohm_ecdsa.primitives.vss.FeldmanCommitment.verify_share
-    (self : ohm_ecdsa.primitives.vss.FeldmanCommitment) (j : Std.Usize)
-    (share : k256.arithmetic.scalar.Scalar) : RustM Bool :=
-  ok (decide (share = ohm_ecdsa.commitmentEval self j))
+/-- Identity point in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.IDENTITY :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok 0
 
-/-- Homomorphic commitment addition, with mixed lengths zero-padded. -/
-def ohm_ecdsa.primitives.vss.FeldmanCommitment.add
-    (self rhs : ohm_ecdsa.primitives.vss.FeldmanCommitment) :
-    RustM ohm_ecdsa.primitives.vss.FeldmanCommitment :=
-  ok { points := (Slice.from (ohm_ecdsa.pointListAdd self.points.val rhs.points.val)
-    (ohm_ecdsa.pointListAdd_length_le _ _ _ self.points.property rhs.points.property)) }
+/-- Generator in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.GENERATOR :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok 1
 
-/-- Homomorphic scalar multiplication of every commitment coefficient. -/
-def ohm_ecdsa.primitives.vss.FeldmanCommitment.scale
-    (self : ohm_ecdsa.primitives.vss.FeldmanCommitment) (c : k256.arithmetic.scalar.Scalar) :
-    RustM ohm_ecdsa.primitives.vss.FeldmanCommitment :=
-  ok { points := Slice.from (self.points.val.map (fun p => c * p)) (by
-    simpa using self.points.property) }
+/-- Point-times-scalar multiplication in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+    (p : k256.arithmetic.projective.ProjectivePoint) (c : k256.arithmetic.scalar.Scalar) :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok (c * p)
+
+/-- Shared-point-times-scalar multiplication in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+    (p : k256.arithmetic.projective.ProjectivePoint) (c : k256.arithmetic.scalar.Scalar) :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok (c * p)
+
+/-- Point addition in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddProjectivePointProjectivePoint.add
+    (p q : k256.arithmetic.projective.ProjectivePoint) :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok (p + q)
+
+/-- Point addition and assignment in the exponent-form model. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjectivePoint.add_assign
+    (p q : k256.arithmetic.projective.ProjectivePoint) :
+    RustM k256.arithmetic.projective.ProjectivePoint := ok (p + q)
+
+/-- Mathematical point equality. -/
+def k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+    (p q : k256.arithmetic.projective.ProjectivePoint) : RustM Bool := ok (decide (p = q))
 
 /-- Conversion of the protocol's ASCII error-detail strings. -/
 def alloc.string.String.Insts.CoreConvertFromShared0Str :

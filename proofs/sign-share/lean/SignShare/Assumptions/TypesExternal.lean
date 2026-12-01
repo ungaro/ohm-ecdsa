@@ -55,7 +55,3 @@ abbrev signature.error.Error := Unit
 /-- `subtle::CtOption<T>` is mathematically an option. -/
 abbrev subtle.core.option.Option.CtOption (T : Type _) := core.option.Option T
 
-/-- A Feldman commitment is a vector of exponent-form curve points. -/
-structure ohm_ecdsa.primitives.vss.FeldmanCommitment where
-  points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint
-

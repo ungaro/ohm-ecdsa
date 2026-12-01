@@ -8,7 +8,6 @@ include = [
   "ohm_ecdsa::protocol::sign::sign_share",
   "ohm_ecdsa::protocol::sign::combine",
 ]
-opaque = ["ohm_ecdsa::primitives::vss"]
 
 [scenario.shamir-lagrange]
 package = "ohm-ecdsa"

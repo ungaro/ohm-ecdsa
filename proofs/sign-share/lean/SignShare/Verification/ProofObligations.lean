@@ -873,6 +873,446 @@ theorem interpolate_at_zero_correct
     interpolate_at_correct 0 parties shares hlen huniq,
     Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
 
+/-- Mathematical commitment scaling used by `combine_at`. -/
+def scaleCommitmentSpec (com : primitives.vss.FeldmanCommitment)
+    (c : k256.arithmetic.scalar.Scalar) : primitives.vss.FeldmanCommitment :=
+  { points := Slice.from (com.points.val.map (fun p => c * p)) (by simp) }
+
+/-- Mathematical mixed-length commitment addition used by `combine_at`. -/
+def addCommitmentsSpec (a b : primitives.vss.FeldmanCommitment) :
+    primitives.vss.FeldmanCommitment :=
+  { points := (Slice.from (pointListAdd a.points.val b.points.val)
+    (pointListAdd_length_le _ _ _ a.points.property b.points.property)) }
+
+/-- The signing commitment `m·A[u] + r·A[z]`. -/
+def signCommitmentSpec (presig : protocol.presign.Presignature)
+    (m : k256.arithmetic.scalar.Scalar) : primitives.vss.FeldmanCommitment :=
+  addCommitmentsSpec (scaleCommitmentSpec presig.u_com m) (scaleCommitmentSpec presig.z_com presig.r)
+
+/-- Invariant for commitment evaluation: the accumulator plus the remaining
+polynomial contribution is the original target. -/
+def evalLoopInvariant (target : k256.arithmetic.projective.ProjectivePoint)
+    (x : k256.arithmetic.scalar.Scalar)
+    (state : (core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint) ×
+      k256.arithmetic.projective.ProjectivePoint × k256.arithmetic.scalar.Scalar) : Prop :=
+  state.2.1 + commitmentEvalFrom x state.2.2 state.1.val = target
+
+/-- The extracted evaluation loop adds exactly the remaining `EvalCom`
+contribution to its accumulator. -/
+theorem eval_at_point_loop_spec
+    (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+    (x : k256.arithmetic.scalar.Scalar) (acc : k256.arithmetic.projective.ProjectivePoint)
+    (power : k256.arithmetic.scalar.Scalar) :
+    primitives.vss.FeldmanCommitment.eval_at_point_loop iter x acc power ⦃ result =>
+      result = acc + commitmentEvalFrom x power iter.val ⦄ := by
+  unfold primitives.vss.FeldmanCommitment.eval_at_point_loop
+  refine loop.spec_decr_nat (fun s => s.1.val.length)
+    (evalLoopInvariant (acc + commitmentEvalFrom x power iter.val) x)
+    (fun result => result = acc + commitmentEvalFrom x power iter.val)
+    (fun state => primitives.vss.FeldmanCommitment.eval_at_point_loop.body x state.1
+      state.2.1 state.2.2)
+    (iter, acc, power) ?_ (by simp [evalLoopInvariant])
+  intro state hstate
+  rcases state with ⟨remaining, a, p⟩
+  simp only [core.slice.iter.Iter, rust_primitives.sequence.Seq] at *
+  cases hlist : remaining.val with
+  | nil =>
+    have hlen : Slice.len remaining = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [hlist]
+    have hbody : primitives.vss.FeldmanCommitment.eval_at_point_loop.body x remaining a p =
+        ok (done a) := by
+      simp [primitives.vss.FeldmanCommitment.eval_at_point_loop.body,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, hlen]
+    rw [hbody]
+    simpa [evalLoopInvariant, commitmentEvalFrom, hlist] using hstate
+  | cons point ps =>
+    have hlen : Slice.len remaining ≠ 0#usize := by
+      intro hzero
+      have hv := congrArg UScalar.val hzero
+      simp [hlist] at hv
+    have hps : ps.length ≤ Usize.max := by
+      have h := remaining.property
+      simp [hlist] at h
+      omega
+    let tail : Slice k256.arithmetic.projective.ProjectivePoint := Slice.from ps hps
+    have hbody : primitives.vss.FeldmanCommitment.eval_at_point_loop.body x remaining a p =
+        ok (cont (tail, a + p * point, p * x)) := by
+      with_unfolding_all simp [primitives.vss.FeldmanCommitment.eval_at_point_loop.body,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+        k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul,
+        k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjectivePoint.add_assign,
+        k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignShared0Scalar.mul_assign,
+        hlist, hlen, tail, Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+    rw [hbody]
+    simp_all [evalLoopInvariant, commitmentEvalFrom, tail, add_assoc]
+
+/-- Extracted `eval_at_point` computes explicit polynomial evaluation. -/
+theorem eval_at_point_correct (self : primitives.vss.FeldmanCommitment)
+    (x : k256.arithmetic.scalar.Scalar) :
+    primitives.vss.FeldmanCommitment.eval_at_point self x =
+      ok (commitmentEvalFrom x 1 self.points.val) := by
+  have hspec := eval_at_point_loop_spec self.points x 0 1
+  obtain ⟨result, hloop, hresult⟩ :=
+    Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hspec)
+  have hresult' : result = commitmentEvalFrom x 1 self.points.val := by simpa using hresult
+  subst result
+  simp [primitives.vss.FeldmanCommitment.eval_at_point,
+    k256.arithmetic.projective.ProjectivePoint.IDENTITY, k256.arithmetic.scalar.Scalar.ONE,
+    alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter,
+    alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice,
+    core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice, hloop,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Extracted `eval_at` evaluates at the party's scalar identifier. -/
+theorem eval_at_correct (self : primitives.vss.FeldmanCommitment) (j : Std.Usize) :
+    primitives.vss.FeldmanCommitment.eval_at self j = ok (commitmentEval self j) := by
+  with_unfolding_all simp [primitives.vss.FeldmanCommitment.eval_at,
+    k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from,
+    eval_at_point_correct, commitmentEval, Aeneas.Std.lift,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Extracted share verification is exactly exponent equality against `EvalCom`. -/
+theorem verify_share_correct (self : primitives.vss.FeldmanCommitment) (j : Std.Usize)
+    (share : k256.arithmetic.scalar.Scalar) :
+    primitives.vss.FeldmanCommitment.verify_share self j share =
+      ok (decide (share = commitmentEval self j)) := by
+  simp [primitives.vss.FeldmanCommitment.verify_share,
+    k256.arithmetic.projective.ProjectivePoint.GENERATOR,
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul,
+    eval_at_correct, k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq,
+    Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Invariant for commitment scaling. -/
+def scaleLoopInvariant (c : k256.arithmetic.scalar.Scalar)
+    (target : List k256.arithmetic.projective.ProjectivePoint)
+    (state : (core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint) ×
+      alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint) : Prop :=
+  state.2.val.length + state.1.val.length ≤ Usize.max ∧
+  state.2.val ++ state.1.val.map (fun p => c * p) = target
+
+/-- The extracted scale loop maps scalar multiplication over all remaining
+coefficients and appends them to the output. -/
+theorem scale_loop_spec
+    (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+    (c : k256.arithmetic.scalar.Scalar) (out : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+    (hbound : out.val.length + iter.val.length ≤ Usize.max) :
+    primitives.vss.FeldmanCommitment.scale_loop iter c out ⦃ result =>
+      result.val = out.val ++ iter.val.map (fun p => c * p) ⦄ := by
+  unfold primitives.vss.FeldmanCommitment.scale_loop
+  refine loop.spec_decr_nat (fun s => s.1.val.length)
+    (scaleLoopInvariant c (out.val ++ iter.val.map (fun p => c * p)))
+    (fun result => result.val = out.val ++ iter.val.map (fun p => c * p))
+    (fun state => primitives.vss.FeldmanCommitment.scale_loop.body c state.1 state.2)
+    (iter, out) ?_ ⟨hbound, rfl⟩
+  intro state hstate
+  rcases state with ⟨remaining, outputs⟩
+  simp only [core.slice.iter.Iter, rust_primitives.sequence.Seq] at *
+  simp only [scaleLoopInvariant] at hstate
+  rcases hstate with ⟨hbound, htarget⟩
+  cases hlist : remaining.val with
+  | nil =>
+    have hlen : Slice.len remaining = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [hlist]
+    have hbody : primitives.vss.FeldmanCommitment.scale_loop.body c remaining outputs =
+        ok (done outputs) := by
+      simp [primitives.vss.FeldmanCommitment.scale_loop.body,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, hlen]
+    rw [hbody]
+    simpa [hlist] using htarget
+  | cons p ps =>
+    have hlen : Slice.len remaining ≠ 0#usize := by
+      intro hzero
+      have hv := congrArg UScalar.val hzero
+      simp [hlist] at hv
+    have hps : ps.length ≤ Usize.max := by
+      have h := remaining.property
+      simp [hlist] at h
+      omega
+    let tail : Slice k256.arithmetic.projective.ProjectivePoint := Slice.from ps hps
+    have houtLen : outputs.val.length < Usize.max := by
+      simp [hlist] at hbound
+      omega
+    have hextended : (outputs.val ++ [c * p]).length ≤ Usize.max := by
+      simp [hlist] at hbound
+      simp only [List.length_append, List.length_cons, List.length_nil]
+      omega
+    let outputs1 : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint :=
+      Slice.from (outputs.val ++ [c * p]) hextended
+    have hpush : alloc.vec.Vec.push outputs (c * p) = ok outputs1 := by
+      with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+        houtLen, outputs1]
+    have hbody : primitives.vss.FeldmanCommitment.scale_loop.body c remaining outputs =
+        ok (cont (tail, outputs1)) := by
+      with_unfolding_all simp [primitives.vss.FeldmanCommitment.scale_loop.body,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+        k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul,
+        hlist, hlen, tail, hpush, Aeneas.Std.bind, RustM.ok,
+        Aeneas.Data.Coinductive.itree_ret_bind]
+    rw [hbody]
+    simp_all [scaleLoopInvariant, tail, outputs1, List.append_assoc] ; omega
+
+/-- Extracted commitment scaling is exactly coefficientwise scalar multiplication. -/
+theorem scale_correct (self : primitives.vss.FeldmanCommitment)
+    (c : k256.arithmetic.scalar.Scalar) :
+    primitives.vss.FeldmanCommitment.scale self c = ok (scaleCommitmentSpec self c) := by
+  have hspec := scale_loop_spec self.points c (Slice.new _) (by simp)
+  obtain ⟨result, hloop, hresult⟩ :=
+    Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hspec)
+  have hpoints : result = (scaleCommitmentSpec self c).points := by
+    apply Slice.ext
+    simpa [scaleCommitmentSpec] using hresult
+  have htop : primitives.vss.FeldmanCommitment.scale self c = ok { points := result } := by
+    simp [primitives.vss.FeldmanCommitment.scale,
+      alloc.vec.Vec.len, rust_primitives.sequence.seq_len,
+      alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+      alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter,
+      alloc.vec.Vec.as_slice, rust_primitives.sequence.seq_to_slice,
+      core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice, hloop,
+      Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+  rw [htop]
+  cases hpoints
+  rfl
+
+/-- In-range slice lookup returns the corresponding list element. -/
+theorem slice_get_usize_some {T : Type _} (s : Slice T) (i : Std.Usize)
+    (h : i.val < s.val.length) :
+    core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) s i =
+      ok (core.option.Option.Some s.val[i.val]) := by
+  with_unfolding_all simp [core.slice.Slice.get, core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get,
+    rust_primitives.slice.slice_length, rust_primitives.slice.slice_index, Slice.index_usize,
+    h, getElem?_pos, Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Out-of-range slice lookup returns none. -/
+theorem slice_get_usize_none {T : Type _} (s : Slice T) (i : Std.Usize)
+    (h : ¬i.val < s.val.length) :
+    core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) s i =
+      ok core.option.Option.None := by
+  with_unfolding_all simp [core.slice.Slice.get, core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get,
+    rust_primitives.slice.slice_length, h, Aeneas.Std.bind, RustM.ok,
+    Aeneas.Data.Coinductive.itree_ret_bind]
+
+/-- Invariant for zero-padded commitment addition. -/
+def addLoopInvariant (short : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+    (target : List k256.arithmetic.projective.ProjectivePoint)
+    (state : (core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+      k256.arithmetic.projective.ProjectivePoint)) ×
+      alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint) : Prop :=
+  (short.val.drop state.1.count.val).length ≤ state.1.iter.val.length ∧
+  state.1.count.val + state.1.iter.val.length ≤ Usize.max ∧
+  state.2.val.length + state.1.iter.val.length ≤ Usize.max ∧
+  state.2.val ++ pointListAdd state.1.iter.val (short.val.drop state.1.count.val) = target
+
+/-- The extracted addition loop appends the zero-padded sum of the remaining
+long vector and the aligned suffix of the short vector. -/
+theorem add_loop_spec
+    (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+      k256.arithmetic.projective.ProjectivePoint))
+    (short out : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+    (halign : (short.val.drop iter.count.val).length ≤ iter.iter.val.length)
+    (hcount : iter.count.val + iter.iter.val.length ≤ Usize.max)
+    (hout : out.val.length + iter.iter.val.length ≤ Usize.max) :
+    primitives.vss.FeldmanCommitment.add_loop iter short out ⦃ result =>
+      result.val = out.val ++ pointListAdd iter.iter.val (short.val.drop iter.count.val) ⦄ := by
+  unfold primitives.vss.FeldmanCommitment.add_loop
+  refine loop.spec_decr_nat (fun s => s.1.iter.val.length)
+    (addLoopInvariant short (out.val ++ pointListAdd iter.iter.val (short.val.drop iter.count.val)))
+    (fun result => result.val = out.val ++ pointListAdd iter.iter.val (short.val.drop iter.count.val))
+    (fun state => primitives.vss.FeldmanCommitment.add_loop.body short state.1 state.2)
+    (iter, out) ?_ ⟨halign, hcount, hout, rfl⟩
+  intro state hstate
+  rcases state with ⟨⟨remaining, count⟩, outputs⟩
+  simp only [core.slice.iter.Iter, rust_primitives.sequence.Seq] at *
+  simp only [addLoopInvariant] at hstate
+  rcases hstate with ⟨halign, hcountBound, houtBound, htarget⟩
+  cases hlist : remaining.val with
+  | nil =>
+    have hlen : Slice.len remaining = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [hlist]
+    have hbody : primitives.vss.FeldmanCommitment.add_loop.body short
+        { iter := remaining, count := count } outputs = ok (done outputs) := by
+      simp [primitives.vss.FeldmanCommitment.add_loop.body,
+        core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next,
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+        rust_primitives.sequence.seq_len, hlen]
+    rw [hbody]
+    have hshortNil : short.val.drop count.val = [] := by
+      have hzero : (short.val.drop count.val).length ≤ 0 := by
+        simpa [hlist] using halign
+      have hlen0 : (short.val.drop count.val).length = 0 := by omega
+      exact List.length_eq_zero_iff.mp hlen0
+    simpa [pointListAdd, hlist, hshortNil] using htarget
+  | cons p ps =>
+    have hlen : Slice.len remaining ≠ 0#usize := by
+      intro hzero
+      have hv := congrArg UScalar.val hzero
+      simp [hlist] at hv
+    have hps : ps.length ≤ Usize.max := by
+      have h := remaining.property
+      simp [hlist] at h
+      omega
+    let tail : Slice k256.arithmetic.projective.ProjectivePoint := Slice.from ps hps
+    have hcount : count.val + 1 < 2 ^ UScalarTy.Usize.numBits := by
+      simp [hlist] at hcountBound
+      scalar_tac
+    have haddSpec := Usize.add_bv_spec (x := count) (y := 1#usize) (by scalar_tac)
+    obtain ⟨count1, hadd, hcount1⟩ :=
+      Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen haddSpec)
+    have hcount1val : count1.val = count.val + 1 := by simpa using hcount1.1
+    have houtLen : outputs.val.length < Usize.max := by
+      simp [hlist] at houtBound
+      omega
+    cases hshort : short.val.drop count.val with
+    | cons q qs =>
+      have hcountLt : count.val < short.val.length := by
+        have h := congrArg List.length hshort
+        simp [List.length_drop] at h
+        omega
+      have hdecomp : short.val[count.val] :: short.val.drop (count.val + 1) = q :: qs :=
+        List.cons_getElem_drop_succ.trans hshort
+      injection hdecomp with hq hqs
+      have hget : core.slice.Slice.get
+          (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT k256.arithmetic.projective.ProjectivePoint)
+          short count = ok (core.option.Option.Some q) := by
+        simpa [hq] using slice_get_usize_some short count hcountLt
+      have hextended : (outputs.val ++ [p + q]).length ≤ Usize.max := by
+        simp [hlist] at houtBound
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      let outputs1 : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint :=
+        Slice.from (outputs.val ++ [p + q]) hextended
+      have hpush : alloc.vec.Vec.push outputs (p + q) = ok outputs1 := by
+        with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+          houtLen, outputs1]
+      have hbody : primitives.vss.FeldmanCommitment.add_loop.body short
+          { iter := remaining, count := count } outputs =
+          ok (cont ({ iter := tail, count := count1 }, outputs1)) := by
+        with_unfolding_all simp [primitives.vss.FeldmanCommitment.add_loop.body,
+          core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+          rust_primitives.sequence.seq_to_slice, hget,
+          k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddProjectivePointProjectivePoint.add,
+          hadd, hlist, tail, hpush, Aeneas.Std.bind, RustM.ok,
+          Aeneas.Data.Coinductive.itree_ret_bind]
+      rw [hbody]
+      simp only [WP.spec_ok]
+      simp only [addLoopInvariant]
+      rw [hcount1val]
+      rw [hqs]
+      simp_all [pointListAdd, tail, outputs1,
+        List.append_assoc, List.length_append, List.length_cons, List.length_nil] ; omega
+    | nil =>
+      have hcountGe : ¬count.val < short.val.length := by
+        have h := congrArg List.length hshort
+        simp [List.length_drop] at h
+        omega
+      have hget : core.slice.Slice.get
+          (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT k256.arithmetic.projective.ProjectivePoint)
+          short count = ok core.option.Option.None :=
+        slice_get_usize_none short count hcountGe
+      have hdropTail : short.val.drop (count.val + 1) = [] := by
+        apply List.drop_eq_nil_of_le
+        omega
+      have hextended : (outputs.val ++ [p]).length ≤ Usize.max := by
+        simp [hlist] at houtBound
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      let outputs1 : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint :=
+        Slice.from (outputs.val ++ [p]) hextended
+      have hpush : alloc.vec.Vec.push outputs p = ok outputs1 := by
+        with_unfolding_all simp [alloc.vec.Vec.push, rust_primitives.sequence.seq_push,
+          houtLen, outputs1]
+      have hbody : primitives.vss.FeldmanCommitment.add_loop.body short
+          { iter := remaining, count := count } outputs =
+          ok (cont ({ iter := tail, count := count1 }, outputs1)) := by
+        with_unfolding_all simp [primitives.vss.FeldmanCommitment.add_loop.body,
+          core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next,
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next,
+          rust_primitives.sequence.seq_len, rust_primitives.sequence.seq_remove,
+          alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+          rust_primitives.sequence.seq_to_slice, hget, hadd, hlist, tail, hpush,
+          Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+      rw [hbody]
+      simp only [WP.spec_ok]
+      simp only [addLoopInvariant]
+      rw [hcount1val]
+      rw [hdropTail]
+      clear hadd hcount1 haddSpec hcount1val
+      have haddNil : pointListAdd ps [] = ps := by cases ps <;> rfl
+      simp_all [pointListAdd, tail, outputs1,
+        List.append_assoc, List.length_append, List.length_cons, List.length_nil]
+      omega
+
+/-- Zero-padded list addition is commutative. -/
+theorem pointListAdd_comm (xs ys : List k256.arithmetic.projective.ProjectivePoint) :
+    pointListAdd xs ys = pointListAdd ys xs := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp [pointListAdd]
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp [pointListAdd]
+    | cons y ys => simp [pointListAdd, ih, add_comm]
+
+/-- Extracted commitment addition is exactly mixed-length zero-padded addition. -/
+theorem add_correct (self rhs : primitives.vss.FeldmanCommitment) :
+    primitives.vss.FeldmanCommitment.add self rhs = ok (addCommitmentsSpec self rhs) := by
+  by_cases hlen : rhs.points.val.length ≤ self.points.val.length
+  · have hspec := add_loop_spec
+      ({ iter := self.points, count := 0#usize } :
+        core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+          k256.arithmetic.projective.ProjectivePoint)) rhs.points (Slice.new _)
+      (by simpa using hlen) (by simp) (by simp)
+    obtain ⟨result, hloop, hresult⟩ :=
+      Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hspec)
+    have hpoints : result = (addCommitmentsSpec self rhs).points := by
+      apply Slice.ext
+      simpa [addCommitmentsSpec] using hresult
+    have htop : primitives.vss.FeldmanCommitment.add self rhs = ok { points := result } := by
+      simp [primitives.vss.FeldmanCommitment.add,
+        alloc.vec.Vec.len, rust_primitives.sequence.seq_len, hlen,
+        alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+        alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+        rust_primitives.sequence.seq_to_slice,
+        core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice,
+        core.iter.traits.iterator.Iterator.enumerate.default,
+        core.iter.adapters.enumerate.Enumerate.new, hloop,
+        Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+    rw [htop]
+    cases hpoints
+    rfl
+  · have hlen' : self.points.val.length ≤ rhs.points.val.length := by omega
+    have hspec := add_loop_spec
+      ({ iter := rhs.points, count := 0#usize } :
+        core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+          k256.arithmetic.projective.ProjectivePoint)) self.points (Slice.new _)
+      (by simpa using hlen') (by simp) (by simp)
+    obtain ⟨result, hloop, hresult⟩ :=
+      Aeneas.Std.triple_iff_exists_ok.mp (Aeneas.Std.WP.spec_to_mvcgen hspec)
+    have hpoints : result = (addCommitmentsSpec self rhs).points := by
+      apply Slice.ext
+      simpa [addCommitmentsSpec, pointListAdd_comm] using hresult
+    have htop : primitives.vss.FeldmanCommitment.add self rhs = ok { points := result } := by
+      simp [primitives.vss.FeldmanCommitment.add,
+        alloc.vec.Vec.len, rust_primitives.sequence.seq_len, hlen,
+        alloc.vec.Vec.with_capacity, alloc.vec.Vec.new, rust_primitives.sequence.seq_empty,
+        alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref, alloc.vec.Vec.as_slice,
+        rust_primitives.sequence.seq_to_slice,
+        core.slice.Slice.iter, rust_primitives.sequence.seq_from_slice,
+        core.iter.traits.iterator.Iterator.enumerate.default,
+        core.iter.adapters.enumerate.Enumerate.new, hloop,
+        Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
+    rw [htop]
+    cases hpoints
+    rfl
+
 /-- A share passes the mathematical Feldman point check. -/
 def shareIsValid (scom : primitives.vss.FeldmanCommitment)
     (sh : protocol.sign.SignShare) : Prop :=
@@ -973,7 +1413,7 @@ theorem combine_verified_loop_spec
     by_cases hvalid : shareIsValid scom sh
     · have hvalid' : sh.s = commitmentEval scom sh.from := hvalid
       have hverify : primitives.vss.FeldmanCommitment.verify_share scom sh.from sh.s = ok true := by
-        simp [primitives.vss.FeldmanCommitment.verify_share, hvalid']
+        simp [verify_share_correct, hvalid']
       have hvpLen : vp.val.length < Usize.max := by
         have h := hvpBound
         simp [hlist] at h
@@ -1013,7 +1453,7 @@ theorem combine_verified_loop_spec
         blamedPartiesFrom, tail, vp1, vs1, List.append_assoc] ; omega
     · have hvalid' : sh.s ≠ commitmentEval scom sh.from := hvalid
       have hverify : primitives.vss.FeldmanCommitment.verify_share scom sh.from sh.s = ok false := by
-        simp [primitives.vss.FeldmanCommitment.verify_share, hvalid']
+        simp [verify_share_correct, hvalid']
       have hbLen : b.val.length < Usize.max := by
         have h := hbBound
         simp [hlist] at h
@@ -1288,22 +1728,6 @@ theorem combine_verified_success
       rust_primitives.sequence.seq_to_slice, hinterp,
       Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
 
-/-- Mathematical commitment scaling used by `combine_at`. -/
-def scaleCommitmentSpec (com : primitives.vss.FeldmanCommitment)
-    (c : k256.arithmetic.scalar.Scalar) : primitives.vss.FeldmanCommitment :=
-  { points := Slice.from (com.points.val.map (fun p => c * p)) (by simp) }
-
-/-- Mathematical mixed-length commitment addition used by `combine_at`. -/
-def addCommitmentsSpec (a b : primitives.vss.FeldmanCommitment) :
-    primitives.vss.FeldmanCommitment :=
-  { points := (Slice.from (pointListAdd a.points.val b.points.val)
-    (pointListAdd_length_le _ _ _ a.points.property b.points.property)) }
-
-/-- The signing commitment `m·A[u] + r·A[z]`. -/
-def signCommitmentSpec (presig : protocol.presign.Presignature)
-    (m : k256.arithmetic.scalar.Scalar) : primitives.vss.FeldmanCommitment :=
-  addCommitmentsSpec (scaleCommitmentSpec presig.u_com m) (scaleCommitmentSpec presig.z_com presig.r)
-
 /-- Extracted `combine_at` reduces to verified combination under the explicit
 signing commitment. -/
 theorem combine_at_eq (quorum : Std.Usize) (point : k256.arithmetic.scalar.Scalar)
@@ -1311,9 +1735,7 @@ theorem combine_at_eq (quorum : Std.Usize) (point : k256.arithmetic.scalar.Scala
     (shares : Slice protocol.sign.SignShare) :
     protocol.sign.combine_at quorum point presig m shares =
       protocol.sign.combine_verified quorum point presig.r (signCommitmentSpec presig m) shares := by
-  simp [protocol.sign.combine_at, signCommitmentSpec,
-    primitives.vss.FeldmanCommitment.scale, primitives.vss.FeldmanCommitment.add,
-    scaleCommitmentSpec, addCommitmentsSpec,
+  simp [protocol.sign.combine_at, signCommitmentSpec, scale_correct, add_correct,
     Aeneas.Std.bind, RustM.ok, Aeneas.Data.Coinductive.itree_ret_bind]
 
 /-- Extracted `combine` is zero-point verified combination with threshold
@@ -1380,6 +1802,14 @@ theorem sign_share_correct
     k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul,
     k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add]
 
+#print axioms eval_at_point_loop_spec
+#print axioms eval_at_point_correct
+#print axioms eval_at_correct
+#print axioms verify_share_correct
+#print axioms scale_loop_spec
+#print axioms scale_correct
+#print axioms add_loop_spec
+#print axioms add_correct
 #print axioms lagrange_coeffs_at_correct
 #print axioms outer_body_zero_denominator_panics
 #print axioms lagrange_coeffs_at_panics_of_not_nodup

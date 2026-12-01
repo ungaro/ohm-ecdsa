@@ -59,18 +59,23 @@ impl FeldmanCommitment {
         } else {
             (rhs, self)
         };
-        let mut points = long.points.clone();
-        for (p, s) in points.iter_mut().zip(short.points.iter()) {
-            *p += *s;
+        let mut points = Vec::with_capacity(long.points.len());
+        for (i, p) in long.points.iter().enumerate() {
+            match short.points.get(i) {
+                Some(q) => points.push(*p + *q),
+                None => points.push(*p),
+            }
         }
         Self { points }
     }
 
     /// Commitment to a scalar multiple of a sharing.
     pub fn scale(&self, c: &Scalar) -> Self {
-        Self {
-            points: self.points.iter().map(|a| *a * c).collect(),
+        let mut points = Vec::with_capacity(self.points.len());
+        for a in &self.points {
+            points.push(*a * c);
         }
+        Self { points }
     }
 
     /// Commitment to a sharing whose constant term is shifted by `c`.

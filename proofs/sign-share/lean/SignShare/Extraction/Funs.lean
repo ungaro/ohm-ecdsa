@@ -240,6 +240,230 @@ def primitives.shamir.interpolate_at_zero
   let s ← k256.arithmetic.scalar.Scalar.ZERO
   primitives.shamir.interpolate_at s parties shares
 
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop body 0:
+    Source: 'src/primitives/vss.rs', lines 40:8-43:9
+    Visibility: public -/
+@[rust_loop_body]
+def primitives.vss.FeldmanCommitment.eval_at_point_loop.body
+  (x : k256.arithmetic.scalar.Scalar)
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (acc : k256.arithmetic.projective.ProjectivePoint)
+  (xpow : k256.arithmetic.scalar.Scalar) :
+  RustM (ControlFlow ((core.slice.iter.Iter
+    k256.arithmetic.projective.ProjectivePoint) ×
+    k256.arithmetic.projective.ProjectivePoint ×
+    k256.arithmetic.scalar.Scalar) k256.arithmetic.projective.ProjectivePoint)
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done acc)
+  | core.option.Option.Some a =>
+    let pp ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulScalarProjectivePoint.mul
+        a xpow
+    let acc1 ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddAssignProjectivePoint.add_assign
+        acc pp
+    let xpow1 ←
+      k256.arithmetic.scalar.Scalar.Insts.CoreOpsArithMulAssignShared0Scalar.mul_assign
+        xpow x
+    ok (cont (iter1, acc1, xpow1))
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]: loop 0:
+    Source: 'src/primitives/vss.rs', lines 40:8-43:9
+    Visibility: public -/
+@[rust_loop]
+def primitives.vss.FeldmanCommitment.eval_at_point_loop
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (x : k256.arithmetic.scalar.Scalar)
+  (acc : k256.arithmetic.projective.ProjectivePoint)
+  (xpow : k256.arithmetic.scalar.Scalar) :
+  RustM k256.arithmetic.projective.ProjectivePoint
+  := do
+  loop
+    (fun (iter1, acc1, xpow1) =>
+      primitives.vss.FeldmanCommitment.eval_at_point_loop.body x iter1 acc1
+      xpow1)
+    (iter, acc, xpow)
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at_point]:
+    Source: 'src/primitives/vss.rs', lines 37:4-45:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.eval_at_point
+  (self : primitives.vss.FeldmanCommitment) (x : k256.arithmetic.scalar.Scalar)
+  :
+  RustM k256.arithmetic.projective.ProjectivePoint
+  := do
+  let acc ← k256.arithmetic.projective.ProjectivePoint.IDENTITY
+  let xpow ← k256.arithmetic.scalar.Scalar.ONE
+  let iter ←
+    alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      self.points
+  primitives.vss.FeldmanCommitment.eval_at_point_loop iter x acc xpow
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::eval_at]:
+    Source: 'src/primitives/vss.rs', lines 31:4-33:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.eval_at
+  (self : primitives.vss.FeldmanCommitment) (j : Std.Usize) :
+  RustM k256.arithmetic.projective.ProjectivePoint
+  := do
+  let i ← lift (UScalar.cast .U64 j)
+  let s ← k256.arithmetic.scalar.Scalar.Insts.CoreConvertFromU64.from i
+  primitives.vss.FeldmanCommitment.eval_at_point self s
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::verify_share]:
+    Source: 'src/primitives/vss.rs', lines 48:4-50:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.verify_share
+  (self : primitives.vss.FeldmanCommitment) (j : Std.Usize)
+  (share : k256.arithmetic.scalar.Scalar) :
+  RustM Bool
+  := do
+  let pp ← k256.arithmetic.projective.ProjectivePoint.GENERATOR
+  let pp1 ←
+    k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+      pp share
+  let pp2 ← primitives.vss.FeldmanCommitment.eval_at self j
+  k256.arithmetic.projective.ProjectivePoint.Insts.CoreCmpPartialEqProjectivePoint.eq
+    pp1 pp2
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add]: loop body 0:
+    Source: 'src/primitives/vss.rs', lines 63:8-68:9
+    Visibility: public -/
+@[rust_loop_body]
+def primitives.vss.FeldmanCommitment.add_loop.body
+  (v : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  k256.arithmetic.projective.ProjectivePoint))
+  (points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint) :
+  RustM (ControlFlow ((core.iter.adapters.enumerate.Enumerate
+    (core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)) ×
+    (alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)) (alloc.vec.Vec
+    k256.arithmetic.projective.ProjectivePoint))
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.Enumerate.Insts.CoreIterTraitsIteratorIteratorPairUsizeClause0_Item.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.projective.ProjectivePoint) iter
+  match o with
+  | core.option.Option.None => ok (done points)
+  | core.option.Option.Some p =>
+    let (i, p1) := p
+    let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref v
+    let o1 ←
+      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        k256.arithmetic.projective.ProjectivePoint) s i
+    match o1 with
+    | core.option.Option.None =>
+      let points1 ← alloc.vec.Vec.push points p1
+      ok (cont (iter1, points1))
+    | core.option.Option.Some q =>
+      let pp ←
+        k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithAddProjectivePointProjectivePoint.add
+          p1 q
+      let points1 ← alloc.vec.Vec.push points pp
+      ok (cont (iter1, points1))
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add]: loop 0:
+    Source: 'src/primitives/vss.rs', lines 63:8-68:9
+    Visibility: public -/
+@[rust_loop]
+def primitives.vss.FeldmanCommitment.add_loop
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  k256.arithmetic.projective.ProjectivePoint))
+  (v : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  (points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint) :
+  RustM (alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  := do
+  loop
+    (fun (iter1, points1) => primitives.vss.FeldmanCommitment.add_loop.body v
+      iter1 points1)
+    (iter, points)
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::add]:
+    Source: 'src/primitives/vss.rs', lines 56:4-70:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.add
+  (self : primitives.vss.FeldmanCommitment)
+  (rhs : primitives.vss.FeldmanCommitment) :
+  RustM primitives.vss.FeldmanCommitment
+  := do
+  let i ← alloc.vec.Vec.len self.points
+  let i1 ← alloc.vec.Vec.len rhs.points
+  let (v, v1) ←
+    if i >= i1
+    then ok (self.points, rhs.points)
+    else ok (rhs.points, self.points)
+  let i2 ← alloc.vec.Vec.len v
+  let points ←
+    alloc.vec.Vec.with_capacity k256.arithmetic.projective.ProjectivePoint i2
+  let s ← alloc.vec.Vec.Insts.CoreOpsDerefDerefSlice.deref v
+  let i3 ← core.slice.Slice.iter s
+  let iter ←
+    core.iter.traits.iterator.Iterator.enumerate.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      k256.arithmetic.projective.ProjectivePoint) i3
+  let points1 ← primitives.vss.FeldmanCommitment.add_loop iter v1 points
+  ok { points := points1 }
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::scale]: loop body 0:
+    Source: 'src/primitives/vss.rs', lines 75:8-77:9
+    Visibility: public -/
+@[rust_loop_body]
+def primitives.vss.FeldmanCommitment.scale_loop.body
+  (c : k256.arithmetic.scalar.Scalar)
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint) :
+  RustM (ControlFlow ((core.slice.iter.Iter
+    k256.arithmetic.projective.ProjectivePoint) × (alloc.vec.Vec
+    k256.arithmetic.projective.ProjectivePoint)) (alloc.vec.Vec
+    k256.arithmetic.projective.ProjectivePoint))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done points)
+  | core.option.Option.Some a =>
+    let pp ←
+      k256.arithmetic.projective.ProjectivePoint.Insts.CoreOpsArithMulShared0ScalarProjectivePoint.mul
+        a c
+    let points1 ← alloc.vec.Vec.push points pp
+    ok (cont (iter1, points1))
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::scale]: loop 0:
+    Source: 'src/primitives/vss.rs', lines 75:8-77:9
+    Visibility: public -/
+@[rust_loop]
+def primitives.vss.FeldmanCommitment.scale_loop
+  (iter : core.slice.iter.Iter k256.arithmetic.projective.ProjectivePoint)
+  (c : k256.arithmetic.scalar.Scalar)
+  (points : alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint) :
+  RustM (alloc.vec.Vec k256.arithmetic.projective.ProjectivePoint)
+  := do
+  loop
+    (fun (iter1, points1) => primitives.vss.FeldmanCommitment.scale_loop.body c
+      iter1 points1)
+    (iter, points)
+
+/-- [ohm_ecdsa::primitives::vss::{ohm_ecdsa::primitives::vss::FeldmanCommitment}::scale]:
+    Source: 'src/primitives/vss.rs', lines 73:4-79:5
+    Visibility: public -/
+def primitives.vss.FeldmanCommitment.scale
+  (self : primitives.vss.FeldmanCommitment) (c : k256.arithmetic.scalar.Scalar)
+  :
+  RustM primitives.vss.FeldmanCommitment
+  := do
+  let i ← alloc.vec.Vec.len self.points
+  let points ←
+    alloc.vec.Vec.with_capacity k256.arithmetic.projective.ProjectivePoint i
+  let iter ←
+    alloc.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      self.points
+  let points1 ← primitives.vss.FeldmanCommitment.scale_loop iter c points
+  ok { points := points1 }
+
 /-- [ohm_ecdsa::protocol::sign::sign_share]:
     Source: 'src/protocol/sign.rs', lines 55:0-60:1
     Visibility: public -/
