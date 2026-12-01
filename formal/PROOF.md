@@ -283,6 +283,6 @@ The planned non-curve roadmap is complete, as are the explicit-curve,
 conversion, low-`s`, base-point-order, exponent/subgroup-linkage, and actual
 ECDSA-verification extensions. Further formalization would be a new scope:
 whole-curve cardinality/cofactor and cyclicity, computational ROM/AGM/EC-GGM
-reductions, or expansion of the partial Rust↔Lean refinement track toward
+reductions, or expansion of the partial Rust$\leftrightarrow$Lean refinement track toward
 full-crate equivalence. The current 117 theorems make those boundaries precise. External
 review remains necessary, particularly for the computational proof and G1.

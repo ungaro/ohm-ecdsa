@@ -6,7 +6,8 @@ A separate hax/Aeneas track now connects selected **pure Rust protocol kernels**
 to this model, but does not prove whole-session Rust implementation equivalence.
 
 See [`formal/PROOF.md`](./PROOF.md) for the theorem-by-theorem explanation and
-assurance boundaries. The hax/Aeneas extraction packages, direct cross-package
+assurance boundaries, or read the [typeset PDF](./PROOF.pdf). The hax/Aeneas
+extraction packages, direct cross-package
 bridge, and explicit trusted boundary are documented in
 [`formal/RUST_REFINEMENT.md`](./RUST_REFINEMENT.md) and
 [`proofs/README.md`](../proofs/README.md). For the complete reviewer reading
