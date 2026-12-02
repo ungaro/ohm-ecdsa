@@ -32,11 +32,10 @@ def intentNodeInitial : IntentNodeState D :=
 /-- Honest local transitions other than release. Restart and rollback preserve
 history; rollback clears live/persistent fields and retires the id. -/
 inductive HonestLocalStep : IntentNodeState D → IntentNodeState D → Prop where
-  | complete (s : IntentNodeState D) (sessionValid recordUnique : Prop)
+  | complete (s : IntentNodeState D)
       (hlive : s.live = false) (hretired : s.retired = false)
       (hburned : s.burned = false) (hacks : s.ackEvents = [])
-      (hreleases : s.releaseEvents = [])
-      (hsession : sessionValid) (hunique : recordUnique) :
+      (hreleases : s.releaseEvents = []) :
       HonestLocalStep s { s with live := true }
   | acknowledge (s : IntentNodeState D) (intent : D)
       (hlive : s.live = true) (hretired : s.retired = false)
@@ -115,7 +114,7 @@ def NodeSafe (s : IntentNodeState D) : Prop :=
 theorem honestLocalStep_nodeSafe {s t : IntentNodeState D}
     (hstep : HonestLocalStep s t) (h : NodeSafe s) : NodeSafe t := by
   cases hstep with
-  | complete _ _ _ _ _ _ _ _ _ => simp_all [NodeSafe]
+  | complete _ _ _ _ _ => simp_all [NodeSafe]
   | acknowledge _ _ _ _ _ _ => simp_all [NodeSafe]
   | burn => exact h
   | restart => exact h
@@ -332,7 +331,13 @@ theorem intentSystemTrace_releaseCertified
 
 /-- I5 for actual honest releases at arbitrary times: two honest release events
 have the same intent. Certificates contain real acknowledgement events, and
-restart/rollback retain the histories used by the intersection argument. -/
+restart/rollback retain the histories used by the intersection argument.
+
+Per-id rollback boundary: at least one honest node must retain the id, so the
+fixed full-member fail-fast presign session refuses an overlapping rerun. If all
+honest nodes are rolled back together, safety must instead be read per record
+digest and requires a fresh independent rerun record/nonce. This id-keyed Lean
+model does not prove that fresh-rerun property. -/
 theorem honest_two_release_intents_unique
     (committee corrupt : Finset ι) (f : ℕ) (authorized : D → Prop)
     {initial final : ι → IntentNodeState D}
@@ -357,5 +362,70 @@ theorem honest_two_release_intents_unique
   exact certified_histories_unique
     (hcertified j hj intent₁ hrelease₁) (hcertified k hk intent₂ hrelease₂)
     hcorrupt hsafe
+
+/-- A concrete 2-of-3 committee with party 2 Byzantine. -/
+def reach3Committee : Finset (Fin 3) := Finset.univ
+
+def reach3Corrupt : Finset (Fin 3) := {2}
+
+def reach3Initial : Fin 3 → IntentNodeState Unit := fun _ => intentNodeInitial
+
+/-- Honest release is reachable, so I5 is not vacuous. The trace completes and
+acknowledges at honest parties 0 and 1, appends the same acknowledgement at
+Byzantine party 2, and releases at party 0 with the resulting 3-event
+certificate. -/
+theorem honest_release_reachable_2_of_3 :
+    ∃ final : Fin 3 → IntentNodeState Unit,
+      IntentSystemTrace reach3Committee reach3Corrupt 1 (fun _ => True)
+        reach3Initial final ∧
+      () ∈ (final 0).releaseEvents := by
+  let s0 := reach3Initial
+  let s1 := Function.update s0 0 { (s0 0) with live := true }
+  let s2 := Function.update s1 0 { (s1 0) with burned := true, ackEvents := [()] }
+  let s3 := Function.update s2 1 { (s2 1) with live := true }
+  let s4 := Function.update s3 1 { (s3 1) with burned := true, ackEvents := [()] }
+  let s5 := Function.update s4 2
+    { (s4 2) with ackEvents := (s4 2).ackEvents ++ [()] }
+  let s6 := Function.update s5 0 (releaseNode (s5 0) ())
+  have h01 : IntentSystemStep reach3Committee reach3Corrupt 1 (fun _ => True) s0 s1 := by
+    apply IntentSystemStep.honestLocal
+    · decide
+    · exact HonestLocalStep.complete _ rfl rfl rfl rfl rfl
+  have h12 : IntentSystemStep reach3Committee reach3Corrupt 1 (fun _ => True) s1 s2 := by
+    apply IntentSystemStep.honestLocal
+    · decide
+    · exact HonestLocalStep.acknowledge _ _ rfl rfl rfl rfl rfl
+  have h23 : IntentSystemStep reach3Committee reach3Corrupt 1 (fun _ => True) s2 s3 := by
+    apply IntentSystemStep.honestLocal
+    · decide
+    · exact HonestLocalStep.complete _ rfl rfl rfl rfl rfl
+  have h34 : IntentSystemStep reach3Committee reach3Corrupt 1 (fun _ => True) s3 s4 := by
+    apply IntentSystemStep.honestLocal
+    · decide
+    · exact HonestLocalStep.acknowledge _ _ rfl rfl rfl rfl rfl
+  have h45 : IntentSystemStep reach3Committee reach3Corrupt 1 (fun _ => True) s4 s5 := by
+    apply IntentSystemStep.byzantineAck
+    decide
+  have hcert : CertifiedBy s5 reach3Committee 1 () := by
+    refine ⟨reach3Committee, Finset.Subset.refl _, ?_, ?_⟩
+    · unfold acknowledgementQuorum
+      decide
+    · intro i _
+      fin_cases i <;> simp [s5, s4, s3, s2, s1, s0, reach3Initial, Function.update]
+  have h56 : IntentSystemStep reach3Committee reach3Corrupt 1 (fun _ => True) s5 s6 := by
+    apply IntentSystemStep.honestRelease
+    · decide
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · exact hcert
+    · trivial
+  have htrace : IntentSystemTrace reach3Committee reach3Corrupt 1 (fun _ => True) s0 s6 :=
+    IntentSystemTrace.step h01 <| IntentSystemTrace.step h12 <|
+      IntentSystemTrace.step h23 <| IntentSystemTrace.step h34 <|
+        IntentSystemTrace.step h45 <| IntentSystemTrace.step h56 (IntentSystemTrace.refl s6)
+  exact ⟨s6, htrace, by simp [s6, releaseNode]⟩
 
 end OhmEcdsa

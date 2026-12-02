@@ -173,6 +173,15 @@ Lake manifests are committed.
   - `honest_two_release_intents_unique`: two honest release events at arbitrary
     times have the same intent, closing the abstract I5 theorem under the model's
     non-rewound-machine and signature-authenticity assumptions.
+  - `honest_release_reachable_2_of_3`: a concrete trace completes and acknowledges
+    at honest parties 0 and 1, appends the same acknowledgement at Byzantine
+    party 2, and releases at party 0. Thus the release guards are non-vacuous.
+
+  **Per-id rollback boundary:** at least one honest node must retain the id, so
+  the full-member fail-fast presign session refuses an overlapping rerun. If all
+  honest nodes roll back together, the lemma must instead be read per record
+  digest and the rerun must produce an independent fresh record/nonce. The
+  id-keyed Lean model does not prove that fresh-rerun property.
 - `OhmEcdsa/RobustTriples.lean` (SPEC §7.2, §10.4)
   - `robust_triple_factory_correct`: accepted shares reconstruct every dealer's
     committed re-sharing everywhere, and the filtered factory still outputs a

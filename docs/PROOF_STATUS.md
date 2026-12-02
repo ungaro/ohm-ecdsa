@@ -42,7 +42,7 @@ indexing.
 
 ## 3. Lean and extraction artifacts
 
-The 144 principal Lean theorems remain kernel-checked **under their explicit
+The 145 principal Lean theorems remain kernel-checked **under their explicit
 hypotheses**, subject to the reproducible build/audit commands. Their scope is:
 
 - honest-case polynomial, Feldman, opening, signing, refresh/re-sharing,
@@ -58,7 +58,10 @@ hypotheses**, subject to the reproducible build/audit commands. Their scope is:
   provenance, release guards, and restart retirement.
 - `OhmEcdsa/IntentSystem.lean`: append-only per-node event histories, actual
   q-event certificates, history-preserving rollback, certificate persistence,
-  and `honest_two_release_intents_unique` for the abstract I5 invariant.
+  `honest_two_release_intents_unique`, and the concrete
+  `honest_release_reachable_2_of_3` non-vacuity witness. Per-id rollback safety
+  assumes at least one honest node retains the id; a collective rollback requires
+  a separate per-record/fresh-nonce argument not proved by this model.
   These are not system-security upgrades: signature authenticity, continuous
   non-rewound execution, actual storage/networking, scheduled broadcast, P1–P4
   privacy, and I11's session/record predicates remain outside the Lean result.

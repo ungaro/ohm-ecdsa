@@ -16,7 +16,7 @@ the scheduled broadcast proof are explicit external obligations.
 namespace OhmEcdsa
 
 /-- The acknowledgement threshold `q = floor((n+f)/2)+1`. -/
-def acknowledgementQuorum (n f : ℕ) : ℕ := (n + f) / 2 + 1
+@[expose] def acknowledgementQuorum (n f : ℕ) : ℕ := (n + f) / 2 + 1
 
 /-- Two acknowledgement quorums intersect in at least `f+1` positions. -/
 theorem acknowledgementQuorum_intersection (n f : ℕ) :

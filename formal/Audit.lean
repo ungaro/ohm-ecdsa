@@ -129,6 +129,7 @@ public import OhmEcdsa
 #print axioms OhmEcdsa.intentSystemStep_releaseCertified
 #print axioms OhmEcdsa.intentSystemTrace_releaseCertified
 #print axioms OhmEcdsa.honest_two_release_intents_unique
+#print axioms OhmEcdsa.honest_release_reachable_2_of_3
 #print axioms OhmEcdsa.robust_triple_factory_correct
 #print axioms OhmEcdsa.slotPoint_zero
 #print axioms OhmEcdsa.slotVanishing_eval

@@ -19,8 +19,9 @@
    [S-1–S-6](./reviews/2026-12-02-c1-h1-design-review-2.md),
    [T-1–T-6](./reviews/2026-12-02-c1-h1-design-review-3.md),
    [U-1/U-2](./reviews/2026-12-02-c1-h1-design-review-4.md),
-   [V-1–V-4](./reviews/2026-12-02-c1-h1-design-review-5.md), and
-   [W-1–W-4](./reviews/2026-12-02-c1-h1-design-review-6.md) reviews. Evidence:
+   [V-1–V-4](./reviews/2026-12-02-c1-h1-design-review-5.md),
+   [W-1–W-4](./reviews/2026-12-02-c1-h1-design-review-6.md), and
+   [X-1/X-2](./reviews/2026-12-02-c1-h1-design-review-7.md) reviews. Evidence:
    [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md),
    [`../formal/OhmEcdsa/IntentSafety.lean`](../formal/OhmEcdsa/IntentSafety.lean), and
    [`../formal/OhmEcdsa/IntentSystem.lean`](../formal/OhmEcdsa/IntentSystem.lean).
@@ -150,6 +151,7 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-c1-h1-design-review-4.md`](./reviews/2026-12-02-c1-h1-design-review-4.md) — conditional assessment and U-1/U-2 review of revision 4.
 - [`reviews/2026-12-02-c1-h1-design-review-5.md`](./reviews/2026-12-02-c1-h1-design-review-5.md) — conditional assessment and V-1–V-4 review of revision 5.
 - [`reviews/2026-12-02-c1-h1-design-review-6.md`](./reviews/2026-12-02-c1-h1-design-review-6.md) — executed Lean checks and W-1–W-4 review of revision 6.
+- [`reviews/2026-12-02-c1-h1-design-review-7.md`](./reviews/2026-12-02-c1-h1-design-review-7.md) — clean rebuild and X-1/X-2 review of revision 7.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 7 asynchronous online-signing and scheduled offline-broadcast repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.

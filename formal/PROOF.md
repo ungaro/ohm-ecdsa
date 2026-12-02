@@ -61,7 +61,7 @@ acceptance and ECDSA verification there. The exponent/subgroup equivalence is
 also proved scalar-linear. Whole-curve cardinality, cofactor, and cyclicity are
 not proved.
 
-All 144 principal exported theorems are covered by `Audit.lean`. The audit
+All 145 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -187,6 +187,17 @@ for the local I1–I4 pieces.
   release intents `D1` and `D2` at arbitrary points in a valid system trace, then
   `D1 = D2`. The proof uses the actual certificates and the unique acknowledgement
   history of their shared honest signer, not a common instantaneous state.
+- `honest_release_reachable_2_of_3` exhibits a concrete 2-of-3 trace ending in an
+  honest release after two honest acknowledgements and one Byzantine
+  acknowledgement. Safety is therefore not vacuous. Decorative completion
+  propositions were removed; real session/record admission remains outside this
+  model.
+
+**Per-id rollback boundary:** at least one honest node must retain the id, so the
+fixed full-member fail-fast presign session refuses an overlapping rerun. If all
+honest nodes roll back together, safety must instead be read per record digest and
+requires an independent fresh rerun record/nonce. This id-keyed Lean model does
+not prove that fresh-rerun property.
 
 The model excludes running-machine snapshot/clone/fork rewind. It does not prove
 Rust conformance, actual durable storage, offline scheduled broadcast, P1–P4
@@ -344,5 +355,5 @@ conversion, low-`s`, base-point-order, exponent/subgroup-linkage, and actual
 ECDSA-verification extensions. Further formalization would be a new scope:
 whole-curve cardinality/cofactor and cyclicity, computational ROM/AGM/EC-GGM
 reductions, or expansion of the partial Rust$\leftrightarrow$Lean refinement track toward
-full-crate equivalence. The current 144 theorems make those boundaries precise. External
+full-crate equivalence. The current 145 theorems make those boundaries precise. External
 review remains necessary, particularly for the computational proof and G1.
