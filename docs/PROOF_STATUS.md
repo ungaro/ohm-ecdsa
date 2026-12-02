@@ -68,7 +68,7 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 |---|---|
 | Packed presign/sign | **BROKEN; prohibited pending redesign** (C-2) |
 | KI storage relaxation / no epoch clear | **REVOKED** (H-5); all pool shares receive key-share-grade protection |
-| Legacy one-round S1 signing | **PROHIBITED** until agreed intent and global burn-before-release (C-1) |
+| Legacy one-round S1 signing | **PROHIBITED** until certified agreed intent, durable at-most-once acknowledgement, and burn-before-release (C-1) |
 | Current echo acceptor | **NOT CONSISTENT** at `n = 2T−1` (H-1) |
 | Current complaint arbitration | **FRAMING-FAULTY** (H-2) |
 | Current blame-token verifier | **FORGEABLE** against an honest dealer (H-4) |
@@ -83,7 +83,8 @@ not claim to repair C2/C5.
 
 A future status upgrade requires, in order:
 
-1. reviewed C-1/H-1 design and explicit synchronous network model;
+1. reviewed C-1/H-1 design with an exact synchronous broadcast schedule,
+   timing-independent certificate intersection, and explicit recovery model;
 2. negative regression tests for the external attacks and value-versus-`⊥`
    schedules;
 3. a new proof of the unique-signing-polynomial and consumption invariants;

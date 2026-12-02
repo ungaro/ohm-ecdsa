@@ -22,9 +22,12 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   chosen before the protocol starts; the adversary is active and rushing
   within each round (SPEC §2.1; PROOF §1, §10.1).
 - **Timing (former claim invalidated).** Safety is not timing-independent
-  under the current acceptor (H-1). The remediation profile requires explicit
-  synchrony bounds for invocation skew, delivery, and processing; asynchronous
-  or partial-synchrony safety is not claimed.
+  under the current acceptor (H-1). The remediation baseline requires explicit
+  delivery and processing bounds for Dolev–Strong broadcast correctness and
+  liveness. Its proposed signing layer additionally requires intersecting
+  durable acknowledgement certificates, so a timing violation may stall
+  signing but must not create two honest signing polynomials. Asynchronous
+  broadcast and general partial-synchrony safety are not claimed.
 - **Channels.** Authenticated point-to-point channels and signed envelopes are
   required, but the core `SigningTransport` also has slot-binding and false-
   attribution defects (M-6). Authentication alone does not provide agreement.
@@ -37,8 +40,10 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   and the reference signing transport can blame unauthenticated senders (M-6).
 - **Presignatures.** All key-dependent and KI-pool shares require key-share-
   grade protection and epoch invalidation (H-5). Per-party atomic consume is
-  insufficient (C-1, M-4): a future implementation must reliably agree on the
-  full intent and durably burn the id globally before any share is released.
+  insufficient (C-1, M-4): a future implementation must agree on the full
+  intent, durably burn the id, collect the proposed intersecting
+  acknowledgement certificate, enforce at-most-once release, and retire every
+  pre-existing record at process start.
 - **Storage posture (reference node, §13.3).** Secrets erased on `Drop`
   via `zeroize`; long-lived secrets wrapped in `mlock` buffers at the
   node boundary — **fail-open with a loud warning** when the OS refuses,

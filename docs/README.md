@@ -13,7 +13,8 @@
 3. **Post-review claim ledger:** [`PROOF_STATUS.md`](./PROOF_STATUS.md). This
    supersedes historical labels elsewhere.
 4. **Active remediation design:** [`remediation/C1-H1.md`](./remediation/C1-H1.md),
-   covering agreed signing intent and reliable broadcast only.
+   covering certified signing intent and reliable broadcast only, together with
+   its [R-1–R-8 external design review](./reviews/2026-12-02-c1-h1-design-review.md).
 5. **Historical threat model and protocol:** [`THREATMODEL.md`](./THREATMODEL.md)
    and [`../SPEC.md`](../SPEC.md). Read their withdrawal notices; the legacy
    flows are not deployment instructions.
@@ -61,6 +62,10 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
   commitment redesign.
 - **Broadcast safety depends on timing.** The remediation baseline uses an
   established reliable-broadcast construction under explicit synchrony.
+- **Signing-key uniqueness is designed to be timing-independent.** The proposed
+  release rule additionally requires `q = ⌊(n+f)/2⌋ + 1` durable, at-most-once
+  acknowledgements. Two certificates intersect in an honest party; timing
+  failure may stall signing but must not create two signing polynomials.
 - The Lean development checks honest-case algebraic and abstract state-machine
   properties. Extraction covers selected pure kernels; it does not establish
   adversarial sessions, storage, networking, or compiled-code equivalence.
@@ -70,11 +75,13 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 
 ## 4. Active review questions
 
-1. Does [`remediation/C1-H1.md`](./remediation/C1-H1.md) provide one final
-   reliable-broadcast outcome for every honest party, including value-versus-
-   `⊥` schedules and invocation skew?
-2. Does the canonical single-coordinator intent slot plus global durable burn
-   prevent every second honest signing polynomial for one `(X, epoch, id)`?
+1. Does the exact local-clock, `length ≥ r`, immediate-relay, two-candidate
+   Dolev–Strong schedule in [`remediation/C1-H1.md`](./remediation/C1-H1.md)
+   provide one final value-or-`⊥` output under the stated bounds?
+2. Do certificate intersection, durable at-most-once acknowledgement, terminal
+   tombstoning, and startup retirement of every pre-existing record prevent
+   every second honest signing polynomial without assuming universal slot
+   participation, timing, or detectable whole-directory rollback?
 3. Which construction/proof route handles the actual Feldman auxiliary view:
    direct EC-GGM analysis with rational exponents, or hiding commitments?
 4. How should complaint evidence and blame tokens bind signed P2P shares,
@@ -118,7 +125,8 @@ parts of the system. None substitutes for external cryptographic review.
 
 - [`SECURITY.md`](./SECURITY.md) — **current authoritative UNSOUND status**.
 - [`reviews/2026-12-01-external-review.md`](./reviews/2026-12-01-external-review.md) — full external cryptographic review.
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — proposed signing-intent and reliable-broadcast repair.
+- [`reviews/2026-12-02-c1-h1-design-review.md`](./reviews/2026-12-02-c1-h1-design-review.md) — R-1–R-8 review of the first remediation design.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 2 signing-intent certificate and reliable-broadcast repair.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

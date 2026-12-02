@@ -20,7 +20,9 @@ the external break, and the remediation work—not as a usable threshold wallet.
 3. **[Post-review proof ledger](./docs/PROOF_STATUS.md)** — all withdrawn and
    narrowed claims.
 4. **[C-1/H-1 remediation design](./docs/remediation/C1-H1.md)** — proposed
-   agreed signing intent, global burn-before-release, and reliable broadcast.
+   signing intent, durable acknowledgement certificates, burn-before-release,
+   and reliable broadcast, revised after the
+   [R-1–R-8 design review](./docs/reviews/2026-12-02-c1-h1-design-review.md).
 5. **[Documentation guide](./docs/README.md)** — historical design, formal
    artifacts, and reproduction commands.
 
@@ -86,7 +88,7 @@ OHM-ECDSA is one answer to that call.
 ## How it works (historical, withdrawn flow)
 
 > The diagrams below describe the broken pre-review design. They omit the
-> mandatory agreed-intent/global-consumption step and assume a broadcast
+> mandatory certified-intent/durable-consumption step and assume a broadcast
 > primitive the implementation does not provide. Do not implement or deploy
 > this flow; see [`docs/remediation/C1-H1.md`](./docs/remediation/C1-H1.md).
 
@@ -380,7 +382,8 @@ table. Contributions should keep `cargo fmt`, `cargo clippy --workspace
 * All presignature and KI-pool shares require key-share-grade protection and
   epoch invalidation; the former KI storage relaxation is revoked.
 * Local atomic consume is insufficient. No share may be released before a
-  consistently accepted signing intent and durable global burn.
+  certified signing intent, the node's durable burn and at-most-once
+  acknowledgement, and its local authorization/record checks.
 * Feldman point checks still reject wrong scalars, but the current complaint
   and token protocols do not provide framing-free blame.
 * Historical deployment guidance in SPEC §13 and the runbook is frozen.

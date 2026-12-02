@@ -83,7 +83,7 @@ OHM-ECDSA shows that a fast, open, honest-majority threshold ECDSA can be specif
 
 * **Authenticated point-to-point channels** between servers (TLS with mutual authentication, or equivalent; session transcripts are signed for non-repudiation — see §10.2).
 * **Broadcast (BROKEN).** The legacy signed-echo rule in §4.7 does **not** provide consistent reliable broadcast at `n = 2T−1`. Early quorum return permits different accepted values and divergent final state (finding H-1). It must be replaced by a primitive providing validity, agreement, and totality; the proposed correctness-first baseline is Dolev–Strong authenticated broadcast in `docs/remediation/C1-H1.md`.
-* **Timing (WITHDRAWN CLAIM).** Safety is **not** timing-independent under the legacy acceptor. The remediation profile explicitly assumes synchrony with known invocation-skew, delivery, and processing bounds. Partial synchrony and asynchronous safety are not claimed.
+* **Timing (WITHDRAWN CLAIM).** Safety is **not** timing-independent under the legacy acceptor. The remediation baseline explicitly assumes synchrony with known delivery and processing bounds for broadcast correctness and liveness. Its proposed signing certificate rule is separately intended to preserve the unique-signing-polynomial invariant when those bounds fail. General partial-synchrony or asynchronous broadcast safety is not claimed.
 
 ### 2.3 Adversary capabilities and guarantees
 
@@ -468,7 +468,7 @@ rule applies before either online round.
 **Protocol 9.1 — Sign(M, id): WITHDRAWN (C-1).** The legacy one-round flow is
 unsafe because different honest parties can sign different messages with one
 presignature. It must not be used. The proposed replacement adds an agreed
-intent and global burn before the share round (`docs/remediation/C1-H1.md`).
+certified intent, durable acknowledgement, and burn before the share round (`docs/remediation/C1-H1.md`).
 
 | Step | Historical action (unsafe) |
 |---|---|

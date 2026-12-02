@@ -1,7 +1,8 @@
 # OHM-ECDSA — visual walkthrough (historical, UNSOUND)
 
-> These diagrams describe withdrawn pre-review flows. They omit agreed signing
-> intent/global consumption and assume broken broadcast and blame properties.
+> These diagrams describe withdrawn pre-review flows. They omit certified
+> signing intent/durable consumption and assume broken broadcast and blame
+> properties.
 > See [`SECURITY.md`](./SECURITY.md) and [`remediation/C1-H1.md`](./remediation/C1-H1.md).
 
 The protocol in pictures. Cast: **Alice**, **Bob**, **Carol** (honest

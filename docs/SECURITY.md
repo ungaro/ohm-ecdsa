@@ -89,8 +89,10 @@ The first design milestone is restricted to the two failures on which the rest
 of the system depends:
 
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — an agreed-signing-intent
-  protocol with global burn-before-release, and a reliable-broadcast baseline
-  with an explicit synchronous model.
+  protocol with durable acknowledgement certificates and burn-before-release,
+  plus a reliable-broadcast baseline. Broadcast correctness uses explicit
+  synchrony; the certificate-intersection rule separately keeps the proposed
+  unique-signing-polynomial invariant independent of timing.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
