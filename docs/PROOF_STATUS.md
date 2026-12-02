@@ -84,11 +84,15 @@ not claim to repair C2/C5.
 A future status upgrade requires, in order:
 
 1. reviewed C-1/H-1 design with positive current-process presign provenance,
-   `(X,id)`-keyed consumption, asynchronous certificate intersection, and an
-   exact synchronous schedule for offline broadcast;
-2. negative regression tests for the external attacks and value-versus-`⊥`
-   schedules;
-3. a new proof of the unique-signing-polynomial and consumption invariants;
+   `(X,id)`-keyed consumption, asynchronous online certificates, and arithmetic
+   offline origins with `W ≥ σ + d`;
+2. negative regression tests for the external attacks, value-versus-`⊥`
+   schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
+   split views;
+3. a new proof of the unique-signing-polynomial and consumption invariants,
+   with running-machine rollback excluded or handled by external monotonic
+   state, and with offline timing retained as a key-safety assumption unless a
+   separate P1–P4 split-view privacy proof closes it;
 4. a valid C2/C5 strategy using either the actual auxiliary view or hiding
    commitments;
 5. redesigned complaint evidence and authenticated, session-bound blame tokens;

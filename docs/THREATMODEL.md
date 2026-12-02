@@ -23,11 +23,13 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   within each round (SPEC §2.1; PROOF §1, §10.1).
 - **Timing (former claim invalidated).** Safety is not timing-independent
   under the current acceptor (H-1). The remediation design confines Dolev–Strong
-  and its delivery/processing bounds to scheduled DKG/presign rounds, with
-  explicit first-round origins and silent-sender deadlines. The proposed
-  signing path sends intents directly and requires intersecting durable
-  acknowledgement certificates; its unique-polynomial safety is asynchronous.
-  General asynchronous or partially synchronous broadcast is not claimed.
+  to scheduled DKG/presign rounds with `sid = H(SessionConfig)`, arithmetic
+  origins, early buffering, and `W ≥ σ + d`. This offline timing bound is an
+  explicit **key-safety assumption** for P1–P4, pending a split-view privacy
+  proof. The proposed online signing path sends intents directly and uses
+  intersecting durable acknowledgement certificates; its unique-polynomial
+  safety is asynchronous for an uncompromised key. General asynchronous or
+  partially synchronous broadcast is not claimed.
 - **Channels.** Authenticated point-to-point channels and signed envelopes are
   required, but the core `SigningTransport` also has slot-binding and false-
   attribution defects (M-6). Authentication alone does not provide agreement.
@@ -43,7 +45,11 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   insufficient (C-1, M-4): the proposed implementation requires positive
   current-process presign provenance, a direct signed intent, an intersecting
   acknowledgement certificate, and durable `(X,id)` burn/at-most-once release
-  state that survives refresh and is ineligible after every restart.
+  state that survives refresh and is ineligible after every restart. Secret
+  presignatures in the remediation profile are memory-only; only tombstones and
+  public accountability state persist. Running-machine snapshot, clone, fork,
+  or memory+disk rollback is excluded unless an external monotonic counter is
+  introduced.
 - **Storage posture (reference node, §13.3).** Secrets erased on `Drop`
   via `zeroize`; long-lived secrets wrapped in `mlock` buffers at the
   node boundary — **fail-open with a loud warning** when the OS refuses,
