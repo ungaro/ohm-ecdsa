@@ -3,5 +3,6 @@
 *.out
 *.fdb_latexmk
 *.fls
+*.xdv
 *.synctex.gz
 *.png

@@ -108,7 +108,7 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
   deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.
-- [`../formal/README.md`](../formal/README.md): 117 machine-checked main-model
+- [`../formal/README.md`](../formal/README.md): 130 machine-checked main-model
   theorems and the standard-axiom audit.
 - [`../formal/RUST_REFINEMENT.md`](../formal/RUST_REFINEMENT.md): selected pure
   Rust kernels extracted and connected to the main model. This is not full

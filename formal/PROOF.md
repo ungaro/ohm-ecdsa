@@ -61,7 +61,7 @@ acceptance and ECDSA verification there. The exponent/subgroup equivalence is
 also proved scalar-linear. Whole-curve cardinality, cofactor, and cyclicity are
 not proved.
 
-All 117 principal exported theorems are covered by `Audit.lean`. The audit
+All 130 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -86,6 +86,7 @@ reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 | `OhmEcdsa/Presign.lean` | `BeaverOpening.result_eq`, `nonce_eq_inverse`, `c1_correctness` | Beaver multiplication, nonce inversion, key binding, and their composition into the complete C1 equation |
 | `OhmEcdsa/Tweak.lean` | `tweakedZ_eval_zero`, `additive_tweak_sign_correct` | The local update `z′ = z + τu` signs correctly under the child key `x + τ` |
 | `OhmEcdsa/State.lean` | `consume_accepted_iff`, `runRecord_poisoned`, `restartCommittee_zero_slack` | Only fresh records can be consumed; poisoned ids stay burned; restart preserves survivor ids and refuses zero-slack expulsion |
+| `OhmEcdsa/IntentSafety.lean` | `certificates_share_honest`, `certified_states_intents_unique`, `signingTrace_ack_stable`, `signingTrace_releaseSafe`, `signingTrace_retired` | Revision-6 certificate intersection, persistent acknowledgement/release uniqueness, positive live provenance, release guards, and restart retirement under the abstract transition relation |
 | `OhmEcdsa/RobustTriples.lean` | `robust_triple_factory_correct` | Accepted shares reconstruct every committed re-sharing, and the filtered triple factory still outputs a low-degree sharing of `α·β` |
 | `OhmEcdsa/Packed.lean` | `constantPack_eval`, `packed_triple_slot_correct`, `packed_sign_correct` | Constant packs hit every slot; FY degree reduction and signing work at slot points with quorum `T+B−1` |
 | `OhmEcdsa/Ki.lean` | `BeaverOpening.sharing_eval_zero`, `ki_sign_correct` | A fresh online Beaver opening constructs `z = u·x` and composes with the key-free `u` record into a correct signature |
@@ -137,6 +138,34 @@ broader security argument.
 
 The companion `accepts_signShare_iff` proves the online F6 equation: against
 `A[s] = m·A[u] + r·A[z]`, exactly the correctly computed scalar share passes.
+
+### 4.1 Revision-6 certified-intent state machine
+
+`OhmEcdsa/IntentSafety.lean` addresses a different invariant family from the
+honest-case C1 algebra above. It models the remediation design's direct signing
+certificates and positive presign provenance:
+
+- `acknowledgementQuorum_intersection` proves `2q−n ≥ f+1` for
+  `q = ⌊(n+f)/2⌋+1`; `certificates_share_honest` lifts this to an honest signer
+  shared by two certificates over one fixed committee.
+- `certified_intents_unique` and `certified_states_intents_unique` show that two
+  certificates agree on one intent when each honest node has one persistent
+  acknowledgement choice per `(X,id)`.
+- `signingStep_ack_stable` and `signingTrace_ack_stable` prove that no valid
+  transition or finite trace changes an acknowledgement. The corresponding
+  `released_stable` theorems give at-most-once release.
+- `acknowledge_requires_live` proves that acknowledgement requires positive live
+  provenance and record/intent matching.
+- `signingStep_releaseSafe` and `signingTrace_releaseSafe` show that every release
+  has the same acknowledgement and a prior burn.
+- `signingStep_retired` and `signingTrace_retired` show that process-start
+  retirement prevents new acknowledgement or release for old state.
+
+These are kernel-checked properties of an inductive abstract transition
+relation. They assume unforgeable acknowledgement signatures and continuous non-
+rewound execution. They do not prove Rust conformance, actual durable storage,
+snapshot/clone safety, offline scheduled broadcast, P1–P4 split-view privacy, or
+ECDSA unforgeability.
 
 ## 5. Assurance boundaries by paper claim
 
@@ -289,5 +318,5 @@ conversion, low-`s`, base-point-order, exponent/subgroup-linkage, and actual
 ECDSA-verification extensions. Further formalization would be a new scope:
 whole-curve cardinality/cofactor and cyclicity, computational ROM/AGM/EC-GGM
 reductions, or expansion of the partial Rust$\leftrightarrow$Lean refinement track toward
-full-crate equivalence. The current 117 theorems make those boundaries precise. External
+full-crate equivalence. The current 130 theorems make those boundaries precise. External
 review remains necessary, particularly for the computational proof and G1.

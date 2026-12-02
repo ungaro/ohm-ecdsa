@@ -25,8 +25,11 @@ the external break, and the remediation work—not as a usable threshold wallet.
    [normative state machines](./docs/remediation/STATE_MACHINES.md) and the
    [R-1–R-8](./docs/reviews/2026-12-02-c1-h1-design-review.md),
    [S-1–S-6](./docs/reviews/2026-12-02-c1-h1-design-review-2.md),
-   [T-1–T-6](./docs/reviews/2026-12-02-c1-h1-design-review-3.md), and
-   [U-1/U-2](./docs/reviews/2026-12-02-c1-h1-design-review-4.md) reviews.
+   [T-1–T-6](./docs/reviews/2026-12-02-c1-h1-design-review-3.md),
+   [U-1/U-2](./docs/reviews/2026-12-02-c1-h1-design-review-4.md), and
+   [V-1–V-4](./docs/reviews/2026-12-02-c1-h1-design-review-5.md) reviews.
+   Evidence drafts: [scheduled broadcast proof](./docs/remediation/DOLEV_STRONG_PROOF.md)
+   and [Lean intent safety](./formal/OhmEcdsa/IntentSafety.lean).
 5. **[Documentation guide](./docs/README.md)** — historical design, formal
    artifacts, and reproduction commands.
 
@@ -277,7 +280,7 @@ testnet signatures are prohibited by [`docs/SECURITY.md`](./docs/SECURITY.md).**
 - [`node/`](./node/README.md): per-party OS processes over TCP/mTLS, durable
   sealed stores, transcript/blame archives, distributed ceremony, resilient
   sessions, robust drivers, pool management, metrics, and soak testing.
-- [`formal/`](./formal/README.md): 117 machine-checked Lean theorems;
+- [`formal/`](./formal/README.md): 130 machine-checked Lean theorems;
   [`proofs/`](./proofs/README.md): selected extracted Rust kernels directly
   bridged to that model, with explicit trusted boundaries.
 - [`demo-evm/`](./demo-evm/README.md): five successful Sepolia/Plume testnet
@@ -326,7 +329,7 @@ here by task.
 
 ### Formal verification
 
-- **[Lean model](./formal/README.md)** — build instructions, 117 checked
+- **[Lean model](./formal/README.md)** — build instructions, 130 checked
   theorems, and scope.
 - **[Theorem guide](./formal/PROOF.md)** — mathematical meaning and assurance
   boundaries.

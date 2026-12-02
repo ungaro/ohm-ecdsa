@@ -1,6 +1,6 @@
 # Normative Remediation State Machines — Draft for Review
 
-**Status:** revision-5 design companion; proposed only, with no implementation or
+**Status:** revision-6 design companion; proposed only, with no implementation or
 security theorem. This document makes the transitions in
 [`C1-H1.md`](./C1-H1.md) explicit. It does not lift the repository's UNSOUND
 status and does not repair H-2 complaint framing, C2/C5, packed mode, or other
@@ -30,6 +30,10 @@ withdrawn claims.
 ```text
 SessionConfigV5 {
   protocol_version,
+  session_kind,            -- DKG, triples, or key-dependent presign
+  X,                       -- required for presign; binds the output key
+  epoch,
+  id_range,                -- exact id, or canonical range for a batch
   committee_root,
   n,
   T,
@@ -48,6 +52,20 @@ O_k = start_time + (k−1)·B
 broadcast_deadline_k = O_k + T·W
 private_deadline_k = O_k + W
 ```
+
+For key-dependent presign, `session_kind`, `X`, `epoch`, and `id_range` are
+mandatory and bind every output. Each record uses the exact id selected from that
+configured range, never a node-local allocator choice. Its public digest is
+
+```text
+presig_digest = H("OHM-ECDSA/presig-record/v1" ‖ sid ‖ id
+                  ‖ R ‖ r ‖ A[u] ‖ A[z])
+```
+
+An honest node maintains `RecordBinding[X,presig_digest]` and holds each record
+digest under exactly one id. A second different id for the same digest is
+rejected and burned. The binding and `sid` are checked again at intent
+acknowledgement.
 
 `slot_schedule` assigns every slot to a protocol round before the session starts.
 There are no dynamically created or conditionally numbered slots. Complaint and
@@ -69,6 +87,8 @@ ADMITTED/ACTIVE ─→ ABORTED                    [any timing/persistence violat
 
 1. the configuration is authenticated and canonical;
 2. `sid` matches the hash and the schedule is supported and complete;
+   `session_kind` is supported, and presign configurations bind `X`, epoch, and
+   an exact nonempty id/range;
 3. `n ≥ 2T−1`, `W ≥ σ+d`, and `Δ_lead ≥ Δ_prep+σ+d`;
 4. the node has an authenticated time source and its measured clock-offset plus
    scheduler-error budget is at most `σ/2`;
@@ -192,10 +212,18 @@ for H-2. Scheduling alone does not establish blame soundness.
 ACTIVE(k)
   ├─ all required slots FINAL and valid
   │      └─ persist round outcome ─→ PREPARING(k+1)
-  ├─ any required slot ⊥/missing/invalid
+  ├─ reveal-round private share missing/invalid
+  │      └─ record complaint obligation ─→ COMPLAINT_PENDING(j+2)
+  ├─ any other required slot ⊥/missing/invalid
   │      └─ erase partial secrets ─→ ABORTED
   └─ detected timing/persistence overrun
          └─ erase partial secrets ─→ ABORTED
+
+COMPLAINT_PENDING(j+2)
+  └─ broadcast complaint or Complaints(∅), then participate in fixed defense
+     round j+3 and persist adjudication
+        ├─ valid defense supplies the required correct share ─→ PREPARING(next)
+        └─ unresolved/invalid/missing defense ─→ erase partial secrets → ABORTED
 
 PREPARING(k+1)
   └─ next payload signed and sent no later than O_(k+1)
@@ -204,6 +232,12 @@ PREPARING(k+1)
 ACTIVE(last) with valid final outputs
   └─ driver-specific verification ─→ COMPLETED
 ```
+
+A missing or invalid private dealt share therefore does **not** make the receiver
+silent before the complaint round. It creates a complaint for round `j+2`; any
+abort follows the fixed defense/adjudication round. Other unrecoverable broadcast
+failures still abort immediately. The scheduling and continuation rule does not
+assert that the adjudication itself is framing-free.
 
 At `O_k + T·W`, the node persists round `k`. The next origin is
 `O_(k+1) = O_k + T·W + Δ_prep`, leaving exactly the preparation gap. The sender
@@ -217,12 +251,17 @@ verification. It is not only network latency.
 A successful presign completion is the only event permitted to execute:
 
 ```text
-insert LivePresign[(X,id)] = locally completed exact record
+insert LivePresign[(X,id)] =
+  locally completed exact record with (presign_sid = sid, presig_digest)
 ```
 
-This insertion occurs in memory only after all driver checks pass. An aborted,
-restored, disk-loaded, peer-asserted, or partially completed session cannot
-insert a live entry.
+Insertion requires the admitted configuration's `session_kind`, `X`, epoch, and
+id range to cover this output, plus `RecordBinding[X,presig_digest] ∈ {absent,id}`.
+An absent binding is durably recorded as `id`; a different existing id is
+rejected and the record burned. Thus each honest node holds one digest under
+exactly one id. Insertion occurs in memory only after all driver checks pass. An
+aborted, restored, disk-loaded, peer-asserted, or partially completed session
+cannot insert a live entry.
 
 ## 5. Online signing state machine
 
@@ -254,14 +293,17 @@ For each receiver, `ReceiveIntent(D)` executes exactly one serialized rule:
 | Local state and guards | Action |
 |---|---|
 | No current-process `LivePresign[(X,id)]` | No acknowledgement, no release, no live-state creation |
+| Missing/invalid coordinator signature, or signer is not the id's coordinator | Drop with no burn or other state change |
 | Existing terminal burn/ack/release for `(X,id)` | Preserve it; retain conflict evidence if applicable |
-| Live entry exists but public intent is invalid | Persist invalid burn; never acknowledge another intent for `(X,id)` |
-| Live entry exists but `presig_digest` differs | Persist divergent burn; never acknowledge |
-| First fully valid, coordinator-signed, matching intent `D` | Atomically persist burn+`acknowledged(D)`, then send `IntentAckV3(D)` to every eligible signer |
+| Live entry + valid coordinator signature + publicly invalid intent | Persist invalid burn, erase secrets; never acknowledge another intent for `(X,id)` |
+| Live entry + valid coordinator signature + different `presign_sid` or `presig_digest` | Persist divergent burn, erase secrets; never acknowledge |
+| First fully valid, coordinator-signed, session- and record-matching intent `D` | Atomically persist burn+`acknowledged(D)`, then send `IntentAckV3(D)` to every eligible signer and start `ack_ttl` |
 
 Later conflicting intents never replace the first acknowledgement. A local
-application may abandon a live id by persisting an abandonment burn; no global
-agreement on abandonment is required.
+application may abandon a live id by persisting an abandonment burn and erasing
+its secrets; no global agreement on abandonment is required. If `ack_ttl`
+expires before a certified release, the node burns the id and erases the secret
+record. This timer limits secret lifetime; it is not a safety assumption.
 
 An acknowledgement attests to the single intent choice only. It does not assert
 message authorization or delegate record verification to another node.
@@ -298,8 +340,11 @@ On success:
 1. atomically persist `share_released(X,id)`;
 2. construct a private in-memory single-use `CertifiedSigningPermit`;
 3. compute `s_j = m·u_j + r·z_j` using that permit;
-4. send it in `sign_sid = H(v3-share-domain ‖ intent_digest)` with `id` and the
-   digest.
+4. immediately zeroize `u_j`, `z_j`, and the remaining secret record, while
+   retaining the validated public presignature context `(presign_sid, R, r,
+   A[u], A[z])`;
+5. send the share in `sign_sid = H(v3-share-domain ‖ intent_digest)` with `id`
+   and the digest.
 
 On any failure, release nothing. A crash after step 1 loses the share and may
 stall signing; it cannot permit another release.
@@ -308,7 +353,10 @@ stall signing; it cannot permit another release.
 
 A share receiver must already have a certified intent `D`. It rejects shares
 with another key, id, digest, signer, or session. Feldman point equality then
-checks the scalar against the commitments carried by `D`.
+checks the scalar against the receiver's **own validated public presignature
+context** `(presign_sid, R, r, A[u], A[z])`, whose session and digest match
+`D.presign_sid` and `D.presig_digest`. The commitments are not taken from `D`,
+which carries only their binding digest.
 
 Any at least-`T` subset of valid shares from `D.eligible_signers` may be
 interpolated. The result must pass ordinary ECDSA verification under `X` before
@@ -351,6 +399,12 @@ existing feature.
 
 ## 7. Invariants for review and formalization
 
+The I1–I5 abstract counterparts are kernel-checked in
+[`../../formal/OhmEcdsa/IntentSafety.lean`](../../formal/OhmEcdsa/IntentSafety.lean)
+and included in `formal/Audit.lean`. The exact scheduled-broadcast argument is
+written separately in [`DOLEV_STRONG_PROOF.md`](./DOLEV_STRONG_PROOF.md). These
+artifacts retain every model boundary below; they do not prove Rust conformance.
+
 - **I1 — Certificate intersection.** Two `q`-certificates over the fixed
   committee intersect in at least `f+1` parties, hence an honest party.
 - **I2 — Acknowledgement uniqueness.** One honest continuously executing node
@@ -374,6 +428,11 @@ existing feature.
 - **I10 — Offline key-safety assumption.** No privacy claim survives a violation
   of the offline timing/time-source assumptions; P1–P4 split-view privacy remains
   an independent proof obligation.
+- **I11 — Record identity.** Session-bound digest generation and
+  `RecordBinding` give an honest node exactly one id for each record digest.
+- **I12 — Secret erasure.** Secrets are erased after share computation and on
+  terminal burn, abandonment, refresh, or `ack_ttl` expiry; only public
+  verification context may remain.
 
 I1–I5 do not establish ECDSA unforgeability, auxiliary-view privacy, nonce
 uniformity, complaint framing-freeness, or secure committee migration.
@@ -391,8 +450,12 @@ Before implementation is considered, tests must exercise at least:
   relay boundary and mutations with `W < σ+d`;
 - initial senders with zero and maximal preparation time, the heaviest batch-
   DLEQ payload, and relays whose accept-to-accept work includes signing;
-- early next-round chains, long presign jitter, silent P2P inputs, silent
-  broadcast senders, empty complaints, empty defenses, and wrong-sid replay;
+- early next-round chains, long presign jitter, silent P2P inputs producing
+  complaints before adjudicated aborts, silent broadcast senders, empty
+  complaints, empty defenses, and wrong-sid replay;
+- non-coordinator invalid/mismatched intents causing no burn, coordinator-signed
+  versions burning and erasing, uncertified `ack_ttl` expiry erasing, and the
+  same record digest under a second id being rejected;
 - detected preparation/clock/persistence overruns aborting and erasing partial
   secrets, and P4 split-view transcripts retained for the separate privacy proof;
 - each mutation listed in [`C1-H1.md`](./C1-H1.md) §8.3.

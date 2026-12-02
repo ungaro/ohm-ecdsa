@@ -147,6 +147,18 @@ Lake manifests are committed.
   - `restartCommittee_eq_some_iff` / `restartCommittee_zero_slack`: successful
     restart returns exactly the unblamed survivors at unchanged `T`; zero-slack
     expulsion is refused.
+- `OhmEcdsa/IntentSafety.lean` (revision-6 remediation, invariants I1–I5)
+  - `acknowledgementQuorum_intersection` / `certificates_share_honest`: two
+    `q = ⌊(n+f)/2⌋+1` certificates share an honest signer.
+  - `certified_intents_unique` / `certified_states_intents_unique`: persistent
+    honest acknowledgement uniqueness makes two certificates agree on the intent.
+  - `signingTrace_ack_stable` / `signingTrace_released_stable`: acknowledgement
+    and release choices remain fixed under finite valid traces.
+  - `acknowledge_requires_live`: acknowledgement requires positive current-
+    process live provenance and record/intent matching.
+  - `signingTrace_releaseSafe`: every release has the matching acknowledgement
+    and burn; `signingTrace_retired`: process-start retirement prevents new
+    acknowledgement or release for old state.
 - `OhmEcdsa/RobustTriples.lean` (SPEC §7.2, §10.4)
   - `robust_triple_factory_correct`: accepted shares reconstruct every dealer's
     committed re-sharing everywhere, and the filtered factory still outputs a
@@ -236,7 +248,10 @@ evidence, or blame-token soundness. The triple theorem treats product-proof
 bindings as explicit hypotheses; DLEQ completeness is checked, but
 proof-of-knowledge extraction, zero knowledge, and Fiat–Shamir soundness are
 not. The record/restart model does not establish Rust storage atomicity,
-durability, or crash recovery.
+durability, or crash recovery. `IntentSafety` additionally assumes unforgeable
+signatures and continuous non-rewound execution; it proves abstract certificate
+and trace invariants, not Rust networking/storage conformance, snapshot safety,
+P1–P4 split-view privacy, or the scheduled Dolev–Strong theorem.
 
 The planned non-curve roadmap and the explicit-curve/low-`s`/subgroup-linkage/
 actual-verification extensions are complete. Whole-curve cyclicity and

@@ -42,7 +42,7 @@ indexing.
 
 ## 3. Lean and extraction artifacts
 
-The 117 principal Lean theorems remain kernel-checked **under their explicit
+The 130 principal Lean theorems remain kernel-checked **under their explicit
 hypotheses**, subject to the reproducible build/audit commands. Their scope is:
 
 - honest-case polynomial, Feldman, opening, signing, refresh/re-sharing,
@@ -53,6 +53,12 @@ hypotheses**, subject to the reproducible build/audit commands. Their scope is:
   hypotheses where stated—not adversarial establishment of those relations;
 - selected pure Rust-kernel models and direct specification bridges, not full
   session, network, storage, `k256`-internal, or compiled-code equivalence.
+- `OhmEcdsa/IntentSafety.lean`: kernel-checked revision-6 certificate
+  intersection, persistent acknowledgement/release stability, positive live
+  provenance, release guards, and restart retirement under the abstract
+  transition relation. This is not a system-security upgrade: signature
+  unforgeability, continuous non-rewound execution, actual storage/networking,
+  scheduled broadcast, and P1–P4 privacy remain outside the Lean result.
 
 Finding M-9 additionally requires correction of the extraction RNG and batch-
 weight models and clearer prose. `combine_robust`, used by the node signing
