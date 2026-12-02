@@ -1,11 +1,10 @@
 # ohm-ecdsa-demo-evm
 
-> **UNAUDITED RESEARCH CODE — TESTNET / FAKE FUNDS ONLY.**
-> The OHM-ECDSA protocol is an unreviewed draft (see
-> [`SPEC.md`](../SPEC.md) §13 at the repo root); this demo exists to prove the "threshold signature →
-> on-chain-verifiable EVM signature" path end to end. **Never** point it
-> at mainnet, **never** use it with real assets, **never** reuse its
-> deterministic committee seed anywhere value lives.
+> **UNSOUND — DO NOT RUN NEW SIGNING ATTEMPTS, INCLUDING TESTNET.**
+> External review confirmed that the signing flow can reveal the long-term key.
+> The transactions below are historical interoperability records only. Read
+> [`../docs/SECURITY.md`](../docs/SECURITY.md). Never point this code at mainnet
+> or use its deterministic committee seed anywhere.
 
 A 2-of-3 OHM-ECDSA committee signs a real EIP-1559 transfer and
 broadcasts it to an EVM testnet. The signature is verified before

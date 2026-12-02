@@ -9,7 +9,7 @@
 <body>
 
 <header class="site-header">
-  <div class="banner">Unaudited research code — not for securing real assets (SPEC §13)</div>
+  <div class="banner">UNSOUND — this is the withdrawn pre-review protocol arc. Do not use for signing.</div>
   <nav class="nav">
     <span class="brand">OHM-ECDSA</span>
     <span class="links">
@@ -19,12 +19,11 @@
     </span>
   </nav>
   <p class="pitch">
-    The full OHM-ECDSA arc — keygen, Beaver triple, presignature, one-round
-    sign — computed live in your browser by the protocol's own Rust code
-    (compiled to WebAssembly, deterministic under your seed). Arm the
-    sabotage panel to watch a cheater get <em>named</em>: every opening and
-    signature share is checked against public commitments, so a wrong value
-    identifiable abort, not a shrug (SPEC §10).
+    The historical OHM-ECDSA arc, computed locally by the withdrawn Rust draft.
+    Sabotage mode demonstrates local wrong-share detection only: it does not
+    demonstrate secure signing, reliable broadcast, or framing-free blame.
+    The current UNSOUND status and remediation design are linked from the
+    repository's <code>docs/SECURITY.md</code>.
   </p>
 </header>
 

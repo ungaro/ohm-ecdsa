@@ -1,5 +1,11 @@
 # OHM-ECDSA formal core (Lean 4)
 
+> **Protocol status: UNSOUND.** These theorems check honest-case algebra and
+> abstract transitions under explicit hypotheses. They do not establish
+> adversarial C1, privacy, unforgeability, framing-freeness, or safe deployment.
+> Read [`../docs/SECURITY.md`](../docs/SECURITY.md) and finding M-9 in the
+> external review before interpreting the results.
+
 This is a separate **Lean 4 + Mathlib** Lake package, not a member of the
 Rust Cargo workspace. It machine-checks the mathematical model described below.
 A separate hax/Aeneas track now connects selected **pure Rust protocol kernels**

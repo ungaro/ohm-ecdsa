@@ -1,8 +1,8 @@
 # OHM-ECDSA — Open Honest-Majority Threshold ECDSA
 
-**Protocol Specification v0.1 (draft)**
+**Protocol Specification v0.1 (draft; security claims withdrawn)**
 **Author:** Alp Guneysel (GitHub: [ungaro](https://github.com/ungaro))
-**Status:** unreviewed draft for open development. Not audited. Not legal advice. See §12 (patent design-around) and §13 (disclaimers) before any production use.
+**Status:** **UNSOUND — SECURITY FREEZE.** External review confirmed critical key-recovery attacks and invalid security proofs. This document is preserved as historical design material, not a safe protocol specification. Read [`docs/SECURITY.md`](./docs/SECURITY.md), [`docs/PROOF_STATUS.md`](./docs/PROOF_STATUS.md), and [`docs/remediation/C1-H1.md`](./docs/remediation/C1-H1.md) before any section below. §12 is engineering analysis, not legal advice.
 
 ---
 
@@ -10,7 +10,7 @@
 
 OHM-ECDSA is a threshold signing protocol for ECDSA over secp256k1 (and generic prime-order groups) in the **honest-majority** setting (`n ≥ 2T−1`, up to `T−1` malicious parties). It is assembled exclusively from public-domain building blocks published between 1989 and 2007 — Shamir sharing, Feldman VSS, commit-then-reveal Pedersen DKG, Beaver triples, masked-product openings — together with openly published presignature algebra (Groth–Shoup 2021 [^gs21], Katz 2023 [^katz23]).
 
-The online signing phase is a **single broadcast round** with locally computed signature shares. Share and opening values are checked against public Feldman commitments by point equality; commit reveals are hash-checked and product proofs are DLEQ-checked. Together these public checks provide **identifiable abort at every broadcast**, with unconditional detection of wrong scalar shares and computational attribution, while using **no zero-knowledge range proofs, no homomorphic encryption, no oblivious transfer, no class groups**. The construction uses a random oracle for Fiat–Shamir and commit–reveal; the current game-based manuscript claim is proved in the **AGM+ROM under ECDLP and the Groth–Shoup presignature-ECDSA assumption**, not in the plain ROM alone (§11; `docs/proof/PROOF.md` §8.3).
+The historical online signing phase is a **single broadcast round** with locally computed signature shares. Feldman point equality still rejects wrong scalar shares against authenticated commitments, but the claimed end-to-end identifiable abort, privacy, and unforgeability properties are **withdrawn** after external findings C-1–C-3 and H-1–H-6. The former AGM+ROM/EC-GGM+ROM proof statements are invalid; no current hardness assumption or security theorem is claimed. See `docs/PROOF_STATUS.md`.
 
 The construction deliberately avoids the claim elements of US Patent 11,757,657 B2 (Sepior ApS) [^uspat] covering the Damgård–Jakobsen–Nielsen–Pagter–Østergaard protocol (DJNPO20 [^djnpo]), and of the Katz–Urban (KU24 [^ku24]) key-independent batch-presignature construction (Dfns). An element-by-element analysis is given in §12.
 
@@ -82,18 +82,18 @@ OHM-ECDSA shows that a fast, open, honest-majority threshold ECDSA can be specif
 ### 2.2 Communication model
 
 * **Authenticated point-to-point channels** between servers (TLS with mutual authentication, or equivalent; session transcripts are signed for non-repudiation — see §10.2).
-* **Broadcast** = signed-echo consistent broadcast (§4.7): the sender sends its *signed* value to all; every receiver of a valid signed value echoes the sender's signed message plus its own signature to all; a value is *accepted* when it carries the sender's signature plus echoes from `T−1` distinct parties other than the sender, and no conflicting sender-signed value has been seen — a conflicting pair forces `⊥` and blames the sender (§10.1 F8). This gives consistency (no two honest parties accept different values; a corrupt sender can at most cause `⊥`) and validity, which the complaint and blame procedures rely on. In the reference implementation, broadcast is modeled by an orchestrator delivering identical message sets.
-* Rounds are logical; **liveness** assumes partial synchrony; **safety** (no key/sig leakage, no forgery) does not depend on timing.
+* **Broadcast (BROKEN).** The legacy signed-echo rule in §4.7 does **not** provide consistent reliable broadcast at `n = 2T−1`. Early quorum return permits different accepted values and divergent final state (finding H-1). It must be replaced by a primitive providing validity, agreement, and totality; the proposed correctness-first baseline is Dolev–Strong authenticated broadcast in `docs/remediation/C1-H1.md`.
+* **Timing (WITHDRAWN CLAIM).** Safety is **not** timing-independent under the legacy acceptor. The remediation profile explicitly assumes synchrony with known invocation-skew, delivery, and processing bounds. Partial synchrony and asynchronous safety are not claimed.
 
 ### 2.3 Adversary capabilities and guarantees
 
-| Property | Guarantee |
+| Former property claim | Post-review status |
 |---|---|
-| Privacy of key `x` and unused presignatures | Information-theoretic (Shamir) below `T` corruptions; commitment openings computationally hidden under ECDLP |
-| Unforgeability | A signature is produced only after `T` parties execute Sign for the same message (§11) |
-| Correctness under abort | Any deviation from the protocol at a broadcast step is detected **and attributed** to specific parties (identifiable abort, §10) |
-| Robustness (optional) | With `n ≥ 2T−1`, after identifying cheaters the honest majority can reconstruct the committed values and finish the signature (§10.4) |
-| Abort possible | A malicious party can always force an abort (unavoidable); it is always *blamed* |
+| Privacy of key `x` and unused presignatures | **FALSE for packed mode (C-2); base privacy/unforgeability unproved (C-3, H-3)** |
+| Signature only after `T` parties sign the same message | **FALSE under the legacy per-node request flow (C-1)** |
+| Detection and attribution at every broadcast | **Wrong-scalar detection survives; framing-freeness and offline evidence are broken (H-2, H-4)** |
+| Optional robustness | **Not a system guarantee without reliable broadcast and agreed intent (H-1)** |
+| Every abort identifies a cheater | **FALSE: an honest accuser can be blamed (H-2)** |
 
 ### 2.4 Presignature storage assumptions
 
@@ -190,14 +190,20 @@ Mul(⟦x⟧, ⟦y⟧, (⟦α⟧,⟦β⟧,⟦γ⟧)):
 2. it holds valid echoes of `m` from at least `T−1` distinct parties OTHER than `i` (the accepting party's own echo counts); and
 3. it has seen no value `m′ ≠ m` carrying `i`'s signature.
 
-Properties used below:
+**Post-review finding H-1: the consistency/totality argument formerly recorded
+here is false.** A corrupt sender can give two honest nodes different accepted
+values before either sees the conflicting evidence; F8 evidence may arrive only
+after the driver has returned. Selective corrupt echoes also permit
+value-versus-`⊥` divergence. The acceptor's own echo can satisfy the quorum
+with corrupt assistance, and an arbitrary local round wait does not repair the
+schedule. Therefore no protocol phase may rely on rules (1)–(3) for consistent
+state, complaint adjudication, or signing safety.
 
-* **Consistency** — no two honest parties accept different values. Acceptance of `m ≠ m′` would each require `i`'s signature (rule 1), and each acceptance's `T−1` echoers include at least one honest party (at most `T−2` corrupt parties other than `i` exist), whose echo goes to ALL — so any equivocation becomes visible to every honest party and rule (3) forces `⊥` for `i` instead of a second acceptance. A corrupt sender can thus at most cause `⊥`, never two different accepted values.
-* **Validity / totality** — an honest `i` signs one value; every honest party echoes it, so each honest party holds `i`'s signature plus echoes from the `≥ T−1` honest parties other than `i`: acceptance needs exactly `1 + (T−1) = T` signatures, available from the `≥ T` honest parties.
-* **Non-forgeability** — acceptance requires the sender's authenticated message (rule 1), verified before echoing and before counting.
-* **Equivocation evidence** — two distinct values carrying `i`'s valid signature constitute public, offline-verifiable proof of `i`'s equivocation — a blame token (§10.2, fault class F8). The instance outputs `⊥` for `i` and `i` is blamed (§10.3 policy applies). Echoing a value the sender never signed is itself attributable misbehavior (the echoer's signature is on it).
-
-*Design note.* The textbook rule "accept upon `⌈(n+1)/2⌉` consistent echoes", counting the sender's own message toward the quorum, is INCONSISTENT at `T ≥ 3`: two size-`T` quorums of `n = 2T−1` may intersect only in corrupt parties, so a corrupt sender with one colluding echoer can split the committee (at `n = 5, T = 3, f = 2`: a `v`-quorum `{S, P1, P2, C}` and a `v′`-quorum `{S, P3, C}` intersect only in the corrupt `S, C`). Rules (1)–(3) strengthen acceptance to require the sender's signature explicitly plus `T−1` OTHER echoes, with the conflict check (3) forcing `⊥` on any visible equivocation; consistency of the accepted sets then rests on the §2.2 partial-synchrony assumption (conflicting evidence propagates within the round wait — acceptance finalizes only when the round completes). The reference implementation models broadcast with a synchronizing orchestrator that delivers identical message sets (§13.2); the companion crate (`node/`) implements rules (1)–(3) over the wire.
+Non-forgeability of an individual sender signature and the evidentiary value of
+two conflicting signed envelopes remain, but they do not imply reliable
+broadcast. The remediation requires validity, agreement, and totality under an
+explicit synchronous model; see `docs/remediation/C1-H1.md`. The legacy rules
+above are retained solely to identify the broken implementation.
 
 ---
 
@@ -252,9 +258,16 @@ flowchart LR
 
 ### 6.1 Complaint subprotocol (used by KeyGen, Triples, Presign)
 
-1. If check (a) fails for dealer `i`: `i` is **blamed** (commit-reveal mismatch is public evidence); the sharing is restarted without `i`.
-2. If check (b) fails for `(i, j)`: `P_j` broadcasts `Complaint(i, j)`. Dealer `P_i` must publicly broadcast the share `s_{i,j}` it sent (defense). If the broadcast share verifies against `EvalCom(A_i, j)`, **`P_j` is blamed** (false accusation); otherwise **`P_i` is blamed**.
-3. Honest-majority agreement on the blame outcome follows from echo-broadcast consistency. In this version of the spec, a blamed party causes the *instance* to abort with identification; re-running without the blamed party is a policy decision of the deployment (see §10.3 for the robust variant).
+**WITHDRAWN after finding H-2.** The former public-defense rule lets a corrupt
+dealer send a bad signed P2P share, defend with the correct share, and have the
+honest accuser blamed. Agreement also fails with the broken broadcast primitive
+(H-1). Do not use the legacy rule.
+
+A replacement must require the complaint to carry the dealer-signed P2P share
+envelope and the dealer's signed reveal for the same session/commitment. A valid
+signed bad share blames the dealer. Without valid evidence, no honest accuser
+may be blamed; any public corrected-share procedure needs a fresh consistency
+and framing proof before adoption.
 
 ```mermaid
 sequenceDiagram
@@ -320,6 +333,13 @@ If each `P_i` deals `(a_i, b_i, a_i·b_i)` and the outputs are the sums, then `�
 
 ### 7.4 Packed triples (Franklin–Yung) and the PRSS option
 
+> **BROKEN — WITHDRAWN (finding C-2).** Packed presign/sign leaks cross-slot
+> secrets through the public opening polynomials and allows key recovery with
+> zero corruptions. The privacy claims in this subsection are false. Do not use
+> packed mode. The text remains only as the specification of the broken
+> construction; any redesign must randomize every opened polynomial at every
+> non-target slot and prove both presign and sign openings safe.
+
 Batching (§7.3) holds *rounds* constant in `B` but keeps field traffic and local CPU at `O(n²·B)` and `O(B)` respectively. **Packed sharing** (Franklin–Yung 1992 [^fy92]) attacks the traffic and CPU constants directly: `B` secrets travel in ONE polynomial. This section specifies the construction; it is unencumbered and deliberately **not** the KU24 key-independent presignature pipeline (§12.3).
 
 #### 7.4.1 Packed sharing and the parameter constraint
@@ -329,7 +349,7 @@ A **packed sharing** of `B ≥ 1` secrets uses slot points `e_0 = 0, e_1 = −1,
 **Constraint (FY multiplication).** The local product of two degree-`d` packed sharings lies on the degree-`2d` product polynomial; interpolating its slot values requires `2d + 1 ≤ n` party points, i.e.
 
 ```
-n ≥ 2T + 2B − 3        (packed mode; privacy unchanged at T−1)
+n ≥ 2T + 2B − 3        (degree constraint only; T−1 privacy claim WITHDRAWN, C-2)
 ```
 
 `B = 1` recovers the base condition `n ≥ 2T−1`. Consequences for committee sizing: 2-of-3 admits only `B = 1`; 2-of-5 admits `B ≤ 2`; 3-of-9 admits `B ≤ 3`. Packed mode is therefore an explicit committee-parameter choice — deployments wanting large batches provision `n` accordingly.
@@ -403,6 +423,13 @@ Exactly like triple batching (§7.3): one commit-reveal covers all `B` ephemeral
 
 ### 8.6 Presignature store requirements (MUST)
 
+> **INSUFFICIENT AS WRITTEN (C-1, M-4).** Per-party atomic consume does not
+> provide global single-use or agreement on the message/quorum. The legacy
+> requirements are necessary but not sufficient. The remediation requires a
+> canonical `(id, H(M), τ, quorum, X, epoch, record)` intent, reliable broadcast,
+> and durable burn at **every honest party before any signing share is
+> released**. Tombstones must survive abort, crash, replay, and reinsert.
+
 1. **Single-use, atomic consume.** A presignature id MUST be consumed atomically **before any signing share using it is released**, and MUST remain consumed or poisoned even if the attempt aborts or the process crashes. Implementations can use a monotonic counter or transactional delete/tombstone. Nonce reuse (`k` used twice with different messages) exposes `x` directly — the classic ECDSA failure (PS3, Android, etc.).
 2. **Key-equivalent confidentiality.** `T` shares of `[u]` and `[z]` of the *same* id yield `x = z·u⁻¹`. Store presignature shares with key-share-grade protection. (NEAR documents the same caveat for cait-sith [^cait].)
 3. **Secure erase** on consume, expiry, or committee refresh.
@@ -423,7 +450,12 @@ Exactly like triple batching (§7.3): one commit-reveal covers all `B` ephemeral
 
 Identifiable abort is preserved end-to-end: every opening and share is point-checked against public commitments.
 
-**Storage relaxation.** `T` shares of a pool record `(u, R, r)` reveal **no key** — pool records are NOT key-equivalent (contrast §8.6(2)); the key-share-grade storage duty applies only after binding. **Single-use remains mandatory**: consuming the same `k` with two different messages exposes whichever key signed both.
+**Storage relaxation REVOKED (finding H-5).** Although `T` pre-binding shares
+contain no current key, they reveal `k`; any later signature spending that
+record then exposes the signing key. All KI pool shares therefore require
+key-share-grade storage and MUST be invalidated on epoch change, exactly like
+key-dependent records. Single-use remains mandatory, and the C-1 agreed-intent
+rule applies before either online round.
 
 **Construction constraint.** The online binding MUST use a Beaver triple as above. Computing `u_j·x_j` locally (degree-`2T−2` products) would require zero-sharing blinding to open safely — that combination is the machinery claimed by US 11,757,657 (§12.2, element E9) and is deliberately avoided.
 
@@ -433,11 +465,14 @@ Identifiable abort is preserved end-to-end: every opening and share is point-che
 
 ## 9. Sign (Online Phase)
 
-**Protocol 9.1 — Sign(M, id)**. Any `T` parties; one broadcast round.
+**Protocol 9.1 — Sign(M, id): WITHDRAWN (C-1).** The legacy one-round flow is
+unsafe because different honest parties can sign different messages with one
+presignature. It must not be used. The proposed replacement adds an agreed
+intent and global burn before the share round (`docs/remediation/C1-H1.md`).
 
-| Step | Action |
+| Step | Historical action (unsafe) |
 |---|---|
-| S1 | Coordinator (or any party) selects an unconsumed presignature id and broadcasts `(Sign, M, id)`. Each party `P_j` computes `m = H(M)` and its share `s_j = m·u_j + r·z_j`, and broadcasts `(id, j, s_j)` (authenticated). |
+| S1 | Coordinator (or any party) selects an unconsumed presignature id and broadcasts `(Sign, M, id)`. Each party `P_j` computes `m = H(M)` and its share `s_j = m·u_j + r·z_j`, and broadcasts `(id, j, s_j)` (authenticated). **This lacks cross-party `(M,id)` agreement and global consumption.** |
 | S2 | Each party forms the public commitment to the signature sharing `A[s] := m·A[u] + r·A[z]` and checks every received share: `s_j·G == EvalCom(A[s], j)`. Mismatch ⇒ **immediate blame** (§10) — no bad share can enter interpolation. |
 | S3 | Interpolate `s = Σ_{j∈S} λ_j^S·s_j` from the first `T` valid shares. Defense-in-depth: verify `(r, s)` as a standard ECDSA signature under `X`. Normalize low-`s` (if `s > q/2`, set `s := q − s`) per BIP-62/EIP-2. Consume id (§8.6). Output `(r, s)`. |
 
@@ -479,7 +514,13 @@ No interaction, no new presignatures. This is exactly the additive-key-derivatio
 
 ---
 
-## 10. Identifiable-Abort Framework
+## 10. Identifiable-Abort Framework (WITHDRAWN)
+
+> The end-to-end framing-free identifiable-abort claim is false (H-2, H-4,
+> M-6), and broadcast-dependent verdicts are inconsistent (H-1). The remaining
+> valid core is local detection of wrong scalar shares against authenticated
+> Feldman commitments. This section is historical until complaint evidence,
+> transport slot binding, and offline token authentication are redesigned.
 
 ### 10.1 Fault taxonomy and blame rules
 
@@ -498,7 +539,7 @@ Every broadcast value in OHM-ECDSA is either (i) a hash that must match a later 
 
 ### 10.2 Non-repudiation
 
-All protocol messages are signed by their sender under the deployment PKI and carry `(sid, phase, round)`. A **blame token** is the offending message plus the public reference (commitment vector, session id); any third party (auditor, watchtower, the other servers) can verify blame offline (implemented in the reference crate: `src/runtime/transport.rs`, demonstrated by `examples/blame_token.rs`). This matters operationally: blame leads to expulsion, and expulsion should be defensible.
+All protocol messages are signed by their sender under the deployment PKI and carry `(sid, phase, round)`. **The legacy blame-token construction is withdrawn (H-4): its commitment vector is not authenticated, so a correct signed share can be paired with an unrelated commitment to frame an honest dealer.** A future token must include the dealer's signed reveal for the same `sid`/phase, bind that reveal to the exact commitment and offending share, and validate every envelope slot. Offline blame verification is not currently guaranteed.
 
 ### 10.3 Policy after blame
 
@@ -522,7 +563,7 @@ All openings are of values masked by fresh uniform randomness (`δ, ε, v, δ′
 
 ## 11. Security Analysis Sketch
 
-**Status: structured specification-level sketch, superseded component by component by the cited proof document.** This section states the intended security theorem, decomposes it into proof obligations C1–C6, and gives explicit argument skeletons. **The full proof working document is `docs/proof/PROOF.md`**: C1, C3, C4, C6, abort-distribution indistinguishability (§11.3(4)), L1, L2's AGM form, the composition lemma, and the game-based security claim are proved there in the AGM+ROM under ECDLP and the Groth–Shoup presignature-ECDSA assumption. The re-randomization lemma (§11.3(8)) remains a proof sketch with one named heuristic and a GGM model note; overall UC realization is roadmap, with U3 proved only at hybrid-argument level. **External cryptographic review and independent implementation review remain required before any production consideration.**
+**Status: SECURITY ARGUMENTS WITHDRAWN.** External review invalidated C1–C6 as system claims, L1/L2, the game sequence, and the §13 U1 assembly. The text below is retained solely to document the failed argument. The authoritative status is `docs/PROOF_STATUS.md`; the first remediation design is `docs/remediation/C1-H1.md`. No AGM+ROM, EC-GGM+ROM, ECDLP-only, UC, adaptive, or production-security theorem is currently claimed.
 
 ### 11.1 Ideal functionality (informal)
 
@@ -537,7 +578,7 @@ All openings are of values masked by fresh uniform randomness (`δ, ε, v, δ′
 
 ### 11.2 Claims
 
-**Security statement (original plain-ROM target).** *In the random-oracle model, under ECDLP in `𝔾`, OHM-ECDSA securely realizes `ℱ_TECDSA` against a static malicious adversary corrupting at most `T−1` of `n ≥ 2T−1` servers, with identifiable abort — with the §8.6 consumption invariant folded into the functionality itself (§11.1).* C1–C6 are the proof obligations. **Current claim:** the assembled game-based result uses the stronger AGM+ROM base plus the Groth–Shoup presignature-ECDSA assumption (proof §8.3); the later U1 assembly is in EC-GGM+ROM (proof §13.4). Neither statement is the original plain-ROM target.
+**Former security statement — WITHDRAWN.** The intended plain-ROM target and the later AGM+ROM/EC-GGM+ROM statements are not established. C-1 breaks the same-message requirement, C-2 breaks packed privacy, C-3 invalidates the reduction, and H-3 shows that the functionality understates the transcript. C1–C6 remain only as names for future proof obligations, not current claims.
 
 **C1 (correctness).** Honest execution outputs `(r, s)` with `s = k⁻¹(H(M) + r·x)`, `r = F(k·G)`. The checkable invariant chain: **(I1)** after P2, `v = a·u` (Beaver correctness on verified openings, §4.5); **(I2)** `k ≔ v⁻¹·a = u⁻¹`; **(I3)** after P4, `z = u·x`; **(I4)** at S3, `s = Σ_j λ_j·(m·u_j + r·z_j) = m·u + r·z = k⁻¹(m + r·x)`. Each invariant follows by linearity of Shamir sharing, given that every opened or broadcast value matched its commitment (C3) — so in honest executions, and in adversarial executions that do not abort, the output is the ECDSA signature.
 
@@ -608,7 +649,7 @@ After Game 4, the simulated view is exact except for one residue: Feldman commit
 1. **AGM+ROM (the Groth–Shoup setting [^gs21]).** In the algebraic group model, every group element the adversary outputs carries a representation in the elements it has seen. The hiding lemma then reads: *commitments to never-opened scalars are replaceable by zeros; any algebraic distinguisher yields a discrete logarithm.* **Discharged in proof §7.3:** the DLEQ representation extractor, basis induction, and simultaneous embedding are written explicitly; reduction is to plain ECDLP. In this model L2 becomes a *lemma*, not an assumption — at the price of proving in the AGM, which is also the model GS21 needs for the presignature-ECDSA result our C5 cites.
 2. **Plain model + OMDL.** If the AGM is rejected, the hop is a one-more-discrete-log assumption with `T−1` known shares: given `T−1` pairs `(v_j, v_j·G)` plus the commitment vector `(a_0G,…,a_{T−1}G)`, computing the constant term (or distinguishing it from random) is a `(T−1)`-OMDL-style assumption. This keeps the proof in the plain model at the price of a stronger, less standard assumption.
 
-**Recommendation.** Adopt AGM+ROM for the full proof (option 1): it subsumes the model GS21 already requires for C5, and it leaves ECDLP as the sole hardness assumption in the final theorem statement. §11.3(2) is updated accordingly; L2's parts are now written in the proof document (proof §7: (a) DL-equivalent, proved; (b) a named `(T−1)`-OMDL assumption, not proved; (c) AGM form proved in §7.3 — representation extractor, basis induction, and the simultaneous-embedding argument that avoids the factor-`Q` union loss, all written).
+**Recommendation WITHDRAWN (H-3).** L2 is false as stated: zeroizing key- or signature-related commitments changes publicly checked values, and a one-world-only distinguishing relation does not yield the claimed discrete logarithm. The AGM does not supply the missing DDH-type hiding argument or constrain a bit-output distinguisher in the asserted way. ECDLP is not established as the sole hardness assumption. A future proof must either include and analyze the actual auxiliary view `(R, k⁻¹·G, k⁻¹·X, share points)` or change to hiding commitments.
 
 ---
 
@@ -762,7 +803,7 @@ Closing the CPU gap to the KU24 performance class (~1 ms/presig [^ku24]) therefo
 
 ### 13.6 Disclaimers
 
-This document and the accompanying code are **research artifacts**: unreviewed protocol draft, unaudited reference implementation. §11 is a security *sketch*, not a proof. §12 is an engineering analysis, **not legal advice**; patents are jurisdictional and claim interpretation is a legal exercise. Do not secure real assets with this code.
+This document and the accompanying code are **research artifacts with externally confirmed critical flaws**. The current status is UNSOUND (`docs/SECURITY.md`); the former §11 arguments are withdrawn. §12 is an engineering analysis, **not legal advice**; patents are jurisdictional and claim interpretation is a legal exercise. Do not deploy or use this code for signing.
 
 ---
 

@@ -30,14 +30,24 @@
 
 \title{\textbf{OHM-ECDSA: Open Honest-Majority Threshold ECDSA\\from Public-Domain Components}}
 \author{Alp Guneysel\thanks{GitHub: \texttt{ungaro}. Project page, reference implementation, and full specification: \url{https://github.com/ungaro/ohm-ecdsa}.}}
-\date{Draft v0.9 --- \today}
-\hypersetup{pdftitle={OHM-ECDSA: Open Honest-Majority Threshold ECDSA from Public-Domain Components}}
+\date{Draft v0.9 --- SECURITY CLAIMS WITHDRAWN 2026-12-01}
+\hypersetup{pdftitle={OHM-ECDSA — SECURITY CLAIMS WITHDRAWN / UNSOUND}}
 
 \begin{document}
 \maketitle
 
+\begin{quote}
+\textbf{SECURITY WITHDRAWAL (2026-12-01).} External cryptographic review
+confirmed critical key-recovery attacks (C-1/C-2), invalid unforgeability and
+hiding arguments (C-3/H-3), inconsistent broadcast (H-1), and framing/evidence
+failures (H-2/H-4). This paper is retained as design history, not as a valid
+security proof or deployable construction. All theorem, privacy,
+identifiable-abort, robustness, and packed-mode claims below are superseded by
+\texttt{docs/SECURITY.md} and \texttt{docs/PROOF\_STATUS.md}.
+\end{quote}
+
 \begin{abstract}
-We present OHM-ECDSA, a threshold signing protocol for ECDSA over secp256k1 (and generic prime-order groups) in the honest-majority setting ($n \geq 2T{-}1$, up to $T{-}1$ malicious parties), assembled exclusively from public-domain building blocks published between 1989 and 2007 --- Shamir sharing, Feldman VSS, commit-then-reveal Pedersen DKG, Beaver triples, and Chaum--Pedersen DLEQ proofs --- together with openly published presignature algebra (Groth--Shoup 2021, Katz 2023). The online signing phase is a single broadcast round. Share and opening values are checked against public Feldman commitments by point equality; commit reveals are hash-checked and product proofs are DLEQ-checked. Together these public checks give identifiable abort at every step, with \emph{unconditional} detection of wrong scalar shares and computational attribution --- no zero-knowledge range proofs, no homomorphic encryption, no oblivious transfer, no class groups; no NIZK proofs are needed for any share opening (the only proofs in the protocol are classical Chaum--Pedersen DLEQ proofs in triple generation). The construction is designed to practice no element of US Patent 11,757,657 (Sepior/Blockdaemon, covering DJNPO20) and to differ materially from the KU24 key-independent presignature pipeline (Dfns); we give an element-by-element claim chart and publish this work as defensive prior art. We provide a complete reference implementation (Rust), a companion networking crate running the full protocol between OS processes over TCP with signed messages and echo broadcast, and measurements: one-round online signing at 0.28\,ms local compute (0.7\,ms over a real mesh, RTT-bound at $\sim$2 link delays under WAN simulation), offline presignature generation at 5--10\,ms per unit, and 1.4--1.8$\times$ throughput gains from packed (Franklin--Yung) sharing. Unlike the encumbered protocols, OHM-ECDSA additionally detects every wrong share unconditionally, attributes it cryptographically, and optionally guarantees output delivery.
+We document the pre-review OHM-ECDSA design: an honest-majority threshold ECDSA construction over secp256k1 using Shamir sharing, Feldman VSS, commit--reveal DKG, Beaver triples, and Chaum--Pedersen DLEQ proofs, with one-round online signing and a Rust/TCP reference implementation. Feldman point equality rejects wrong scalar shares against authenticated commitments, and the implementation demonstrates ECDSA/EVM interoperability. External cryptographic review then confirmed long-term key-recovery attacks, inconsistent broadcast, honest-party framing, and invalid hiding and unforgeability arguments. Packed presign/sign leaks nonces and then the key; legacy base signing lacks agreement on message and presignature id. All C1--C6, identifiable-abort, robustness, packed-mode, and UC claims are therefore withdrawn. This version is a transparent design record and remediation baseline, not a security result or a deployable protocol.
 \end{abstract}
 
 \paragraph{Keywords.} threshold signatures, ECDSA, honest majority, identifiable abort, Beaver triples, Feldman VSS, patent design-around.
@@ -57,7 +67,7 @@ There is an irony here that motivates this work. ECDSA itself exists because Sch
 \begin{enumerate}[leftmargin=1.6em]
 \item \textbf{An open construction (Section~\ref{sec:construction}).} A complete honest-majority threshold ECDSA protocol --- key generation, triple factory, presignature factory, one-round online signing --- using only public-domain components, engineered so that the claim elements of US 11,757,657 simply never occur: the inverse $\share{k^{-1}}$ is \emph{dealt directly} as a random sharing rather than computed by the patented masked-product inversion $\share{a}\cdot w^{-1}$; all products use Beaver triples with verified masked openings rather than the claimed zero-sharing blinding; and correctness is ensured by point equality against public Feldman commitments rather than the claimed honest-share-counting procedure.
 \item \textbf{Unconditional wrong-share detection with cryptographic attribution (Section~\ref{sec:abort}).} A share-opening point check against a public commitment has exactly one passing scalar per position, so every wrong scalar share is detected with probability~1; commit--reveal hashes and DLEQ proofs cover the other broadcast classes. Attribution is computational, via ROM hash binding and message signatures. Identifiable abort itself is not new --- GG20 and CGGMP21 provide it in the dishonest-majority regime at the cost of that regime's machinery --- but neither DJNPO20 nor KU24 identifies cheaters, and what is new here is \emph{unconditional detection from public-domain components in the honest-majority setting}. OHM-ECDSA additionally offers optional robustness (guaranteed output delivery) at no extra offline cost.
-\item \textbf{A security statement and proof (Section~\ref{sec:security}).} We state the intended theorem and prove it game-by-game in the AGM+ROM under ECDLP (plus the Groth--Shoup presignature-ECDSA assumption): extraction for the DKG without rewinding, a bias-bounded uniformity lemma powered by identifiable abort itself, Feldman hiding in the AGM, and a composition lemma. The full write-up lives in \texttt{docs/proof/PROOF.md}; open items are named precisely (re-randomization lemma, UC, adaptive corruptions).
+\item \textbf{A withdrawn security argument (Section~\ref{sec:security}).} The pre-review draft claimed an AGM+ROM reduction. External review showed that the transcript is not simulatable as asserted, L2 is false as stated, and the later reduction samples the key itself. No valid C2/C5 theorem is claimed; see the post-review status ledger.
 \item \textbf{A patent design-around analysis (Section~\ref{sec:patent}).} An element-by-element claim chart against the verbatim granted text of US 11,757,657 claim~1, a distinction from KU24, and a prior-art wall. This document is itself a defensive publication.
 \item \textbf{A complete implementation and evaluation (Section~\ref{sec:impl}).} A dependency-pure Rust reference implementation of every protocol feature, plus a companion networking crate executing the full protocol between separate OS processes over TCP with per-message signatures and echo broadcast --- with blame tokens verifiable offline by a third party.
 \end{enumerate}
@@ -74,7 +84,7 @@ GJKR96 established robust threshold DSS with identifiable abort in the honest-ma
 
 \paragraph{Verified opening.} $\mathrm{Open}(\oshare{v}, S)$: parties broadcast shares; each receiver checks point equality against $A\share{v}$ and interpolates from the first $T$ valid shares; any failing sender is blamed. All openings in OHM-ECDSA go through $\mathrm{Open}$ --- identifiable abort is structural, not an add-on.
 
-\paragraph{Timing model (as in SPEC \S2.2).} Safety --- key privacy and unforgeability --- does not depend on timing. Liveness and accepted-set consistency assume partial synchrony: a value counts as accepted only when its round completes (the round wait), so consistency rests on conflicting evidence propagating within that wait. When actual delays exceed the wait, honest parties' outcomes can diverge (value-vs-$\bot$; in the worst schedule, two accepted values), but every divergence is attributable afterward --- the conflicting sender-signed values are offline-verifiable evidence --- and nothing is revealed, since every share opening is commitment-checked before use.
+\paragraph{Timing model (withdrawn).} The former claim that safety is timing-independent is false (H-1). The echo acceptor can return different values at $n=2T-1$, and later equivocation evidence cannot undo divergent state or released shares. The remediation baseline requires reliable Byzantine broadcast with validity, agreement, and totality under explicit synchrony bounds; see \texttt{docs/remediation/C1-H1.md}.
 
 \paragraph{Presignature storage (as in SPEC \S2.4/\S8.6 --- MUSTs).} Presignature records are \textbf{single-use} and their shares are \textbf{key-equivalent}: $T$ shares of $\share{u}$ and $\share{z}$ from the \emph{same} record yield $x = z \cdot u^{-1}$, so pool compromise is key compromise. Deployments MUST store presignature shares with key-share-grade protection, MUST consume ids atomically (a consumed id is never usable again, even across crashes), MUST securely erase records on consume, expiry, or committee change, and MUST never use a record across keys. (cait-sith documents the analogous caveat for its own records.) The reference store enforces atomic consume and duplicate-id rejection; secure erasure is compiler-fenced with HSM-grade custody left to deployments.
 
@@ -96,7 +106,13 @@ Per presignature: deal $\oshare{u}$ and $\oshare{a}$ jointly; \textbf{$u$ \emph{
 
 Each party computes $s_j = m \cdot u_j + r \cdot z_j$ locally and broadcasts it; every share is verified against $m \cdot A\share{u} + r \cdot A\share{z}$ by point equality (blame on mismatch); interpolate $s = \sum_{j \in S} \lambda_j^S s_j$ from the first $T$ valid shares; ECDSA-verify as defense in depth; normalize low-$s$; consume the id. Online cost per party: two scalar multiplications and share verification --- sub-millisecond. Correctness is immediate: $s = m u + r z = k^{-1}(m + r x)$.
 
-\subsection{Extensions (implemented)}\label{sec:extensions}
+\subsection{Extensions (implemented; security claims withdrawn)}\label{sec:extensions}
+
+\paragraph{Packed-mode prohibition.} Finding C-2 showed that packed Beaver and
+signing openings leak cross-slot secrets and permit key recovery with no
+corruptions. All packed privacy and performance-as-security statements in this
+section are withdrawn; packed code is retained only as a broken research
+artifact.
 
 \begin{itemize}[leftmargin=1.6em]
 \item \textbf{Robustness (guaranteed output delivery).} Bad shares are filtered and blamed; the honest majority finishes from the publicly committed values --- online (filter-and-interpolate), offline openings (same), and triples (public reconstruction of the cheater's committed re-sharing polynomial --- exclusion alone is impossible since $n - f$ can fall below the $2T{-}1$ product points needed).

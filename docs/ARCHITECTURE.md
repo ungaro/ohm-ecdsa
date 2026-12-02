@@ -2,8 +2,9 @@
 
 This guide describes the code that accompanies the protocol specification. For
 the reviewer reading order and assurance boundaries, start with
-[`docs/README.md`](./README.md). The implementation remains **unaudited
-research code; do not secure real assets with it**.
+[`docs/README.md`](./README.md). The implementation is **UNSOUND and frozen;
+do not deploy or use it for signing**. “Implemented” below means code exists,
+not that its security claim holds. See [`SECURITY.md`](./SECURITY.md).
 
 ## 1. Repository shape
 

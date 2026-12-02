@@ -1,5 +1,10 @@
 # OHM-ECDSA in Lean — statements, scope, and roadmap
 
+> **Protocol status: UNSOUND.** “Complete C1 chain” below means honest-case
+> algebraic composition under hypotheses, not adversarial non-aborting
+> correctness. DLEQ completeness is not special soundness. See
+> [`../docs/SECURITY.md`](../docs/SECURITY.md) and external finding M-9.
+
 This document explains what the Lean 4 development in `formal/` actually
 proves. The build instructions are in `formal/README.md`; this page is about
 mathematical meaning and assurance boundaries.

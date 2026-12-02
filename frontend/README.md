@@ -5,8 +5,9 @@ project, no framework, no bundler. The only build step is the wasm
 module — the protocol's real Rust code, compiled once and vendored into
 `pkg/` (gitignored). The site has three pages: interactive Shamir/VSS, the
 full protocol arc with sabotage, and a three.js visualization of the recorded
-Sepolia/Plume mesh runs. **All demonstrations are deterministic research
-artifacts, not wallet software.**
+Sepolia/Plume mesh runs. **The protocol is UNSOUND and under security freeze;
+all pages are historical/educational artifacts, not wallet software or safe
+signing demonstrations.** See [`../docs/SECURITY.md`](../docs/SECURITY.md).
 
 ## Build the wasm module
 

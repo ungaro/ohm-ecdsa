@@ -6,9 +6,12 @@ cited to its source; nothing here strengthens what the source says.
 the proof working document; `docs/runbook.md` is the operator runbook.
 Per-claim proof status lives in `docs/PROOF_STATUS.md`.
 
-**Scope note.** OHM-ECDSA is an unreviewed protocol draft with an
-unaudited reference implementation — research artifacts, not for
-securing real assets (SPEC §13.6).
+> **POST-REVIEW STATUS: UNSOUND.** The model below is the *former intended
+> model*, not a sufficient description of a secure system. C-1/C-2 break key
+> privacy, H-1 invalidates the broadcast/timing assumption, H-2/H-4 invalidate
+> framing-free blame, and C-3 invalidates unforgeability. See
+> [`SECURITY.md`](./SECURITY.md) and [`PROOF_STATUS.md`](./PROOF_STATUS.md).
+> No deployment is supported.
 
 ## 1. The security model in scope
 
@@ -18,37 +21,24 @@ securing real assets (SPEC §13.6).
 - **Static, malicious, rushing corruptions.** The corruption set is
   chosen before the protocol starts; the adversary is active and rushing
   within each round (SPEC §2.1; PROOF §1, §10.1).
-- **Timing.** Rounds are logical; **liveness** assumes partial
-  synchrony; **safety** (no key/signature leakage, no forgery) does not
-  depend on timing (SPEC §2.2). In the proof architecture the timing
-  assumption lives only in the realization of the broadcast
-  functionality `ℱ_BC`, not in the protocol layer (SPEC §11.1; PROOF §1,
-  §10.5).
-- **Channels.** Authenticated point-to-point channels; all protocol
-  messages are signed by their sender over `(sid, phase, round,
-  payload)` for non-repudiation (SPEC §2.2, §10.2, §13.1). The reference
-  node adds an OPTIONAL committee-pinned mTLS layer (TLS 1.3, no PKI, a
-  development stand-in for a deployment's own PKI); envelope signatures
-  stay on regardless (SPEC §13.1).
-- **Broadcast.** Signed-echo consistent broadcast (SPEC §4.7): accept
-  `m` from `i` on `i`'s valid signature plus echoes from `T−1` distinct
-  parties other than `i`, with no conflicting sender-signed value seen;
-  a conflicting pair forces `⊥` and blames the sender (fault class F8).
-  Consistency of accepted sets rests on the §2.2 partial-synchrony
-  assumption (conflicting evidence propagates within the round wait).
-- **Identifiable abort.** Every broadcast value is verified against
-  public Feldman commitments by point equality; any deviation at a
-  broadcast step is detected and attributed to specific parties (SPEC
-  §2.3, §4.6, §10; detection is information-theoretic, attribution is
-  computational — PROOF §3). A malicious party can always force an
-  abort, but never anonymously (SPEC §2.3, §10).
-- **Presignatures.** Single-use and key-equivalent: `T` shares of the
-  same presignature yield the long-term key `x`. Implementations MUST
-  consume atomically, store shares with key-share-grade protection,
-  securely erase after use or expiry, and never use a record across keys
-  (SPEC §2.4, §8.6 MUSTs 1–4). The consumption invariant is an
-  *implementation* obligation, stated as such in the proof obligations
-  (SPEC §11.3(3)).
+- **Timing (former claim invalidated).** Safety is not timing-independent
+  under the current acceptor (H-1). The remediation profile requires explicit
+  synchrony bounds for invocation skew, delivery, and processing; asynchronous
+  or partial-synchrony safety is not claimed.
+- **Channels.** Authenticated point-to-point channels and signed envelopes are
+  required, but the core `SigningTransport` also has slot-binding and false-
+  attribution defects (M-6). Authentication alone does not provide agreement.
+- **Broadcast (broken).** The signed-echo acceptor in SPEC §4.7 can return
+  different values at `n = 2T−1` and does not provide totality (H-1). The
+  proposed replacement is an established reliable-broadcast protocol with
+  validity, agreement, and totality (`remediation/C1-H1.md`).
+- **Identifiable abort (withdrawn).** Feldman point equality rejects wrong
+  scalars, but honest accusers can be blamed (H-2), tokens can be forged (H-4),
+  and the reference signing transport can blame unauthenticated senders (M-6).
+- **Presignatures.** All key-dependent and KI-pool shares require key-share-
+  grade protection and epoch invalidation (H-5). Per-party atomic consume is
+  insufficient (C-1, M-4): a future implementation must reliably agree on the
+  full intent and durably burn the id globally before any share is released.
 - **Storage posture (reference node, §13.3).** Secrets erased on `Drop`
   via `zeroize`; long-lived secrets wrapped in `mlock` buffers at the
   node boundary — **fail-open with a loud warning** when the OS refuses,
@@ -85,27 +75,23 @@ securing real assets (SPEC §13.6).
   (`analysis/g1_probe.sage`; results and "cited as such, not as a proof"
   caveat in `analysis/README.md`). The mitigation is EXPERIMENTAL and
   default-off in the implementation.
-- **Idealized-model reach.** The game-based claim is assembled in the
-  AGM+ROM under ECDLP plus the Groth–Shoup presignature-ECDSA assumption
-  (PROOF §8.3); the §13.4 U1 statement is in the EC-GGM+ROM; the L2
-  hiding hop's plain-model alternative is a *named, not proved*
-  `(T−1)`-OMDL assumption (PROOF §7.2). No plain-model result is
-  claimed.
+- **Idealized-model reach.** No valid reduction exists in the former ROM,
+  AGM+ROM, or EC-GGM+ROM write-ups (C-3, H-3). A future direct argument must
+  cover the auxiliary `(R, k⁻¹·G, k⁻¹·X, share points)` view or change the
+  construction. ECDLP as the sole hardness assumption is not established.
 - **Side channels** — `H(M)`, tweak handling, and network timing are out
   of scope; constant-time arithmetic comes from `k256` (SPEC §1.3,
   §13.3). HSM-backed share storage is a deployment concern (SPEC §13.3).
-- **DoS beyond the documented guards** — the node crate's guards
-  (frame-rate windows, size bounds, accept-rate windows, handshake caps,
-  bounded mailboxes) only drop/delay; verification is never weakened
-  (SPEC §13.3). No broader liveness-under-attack claim is made.
+- **DoS beyond the documented guards** — the acceptor's unpruned SID cap lets
+  one corrupt member disable every honest node without blame (H-6). The guards
+  do not preserve service; no liveness-under-attack claim is made.
 - **Fairness of signature release ordering** — abort is always possible;
   fairness of delivery only via the optional §10.4 robustness variant
   (SPEC §1.3, §9.5).
-- **Production readiness** — SPEC §11 is the specification-level security
-  sketch and points to the separate game-based proof; external review of that
-  proof and an independent implementation audit remain prerequisites to any
-  production consideration. §12 is engineering analysis, not legal advice
-  (SPEC §11 header, §13.6).
+- **Production readiness** — external cryptographic review has already returned
+  UNSOUND with reproduced key-recovery attacks. This is not a pending audit
+  checkbox: the construction and proof must be repaired and reviewed again.
+  §12 remains engineering analysis, not legal advice.
 - **Formalization overreach** — the 117 Lean theorems establish algebraic and
   abstract state-machine properties. The hax/Aeneas bridge adds selected pure
   Rust-kernel conformance results, not full commit–reveal/RNG orchestration,

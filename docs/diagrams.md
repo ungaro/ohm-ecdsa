@@ -1,4 +1,8 @@
-# OHM-ECDSA — visual walkthrough
+# OHM-ECDSA — visual walkthrough (historical, UNSOUND)
+
+> These diagrams describe withdrawn pre-review flows. They omit agreed signing
+> intent/global consumption and assume broken broadcast and blame properties.
+> See [`SECURITY.md`](./SECURITY.md) and [`remediation/C1-H1.md`](./remediation/C1-H1.md).
 
 The protocol in pictures. Cast: **Alice**, **Bob**, **Carol** (honest
 parties), **Mallory** (a faulty or malicious party). Every diagram is a

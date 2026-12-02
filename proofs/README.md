@@ -1,5 +1,9 @@
 # Rust→Lean extraction packages
 
+> **Protocol status: UNSOUND.** These packages verify selected pure-kernel
+> models only. They do not cover the confirmed signing, broadcast, storage, or
+> proof failures. See [`../docs/SECURITY.md`](../docs/SECURITY.md) and M-9.
+
 This directory contains the hax/Aeneas extraction packages and the handwritten
 bridge that identifies extracted pure-kernel specifications with the main Lean
 model. **This is a partial Rust→Lean refinement result, not whole-session or

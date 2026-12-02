@@ -1,36 +1,36 @@
-# Documentation and external-review guide
+# Documentation and security-review guide
 
-This is the documentation index and recommended reading order for an external
-cryptographer. OHM-ECDSA is an **unreviewed protocol draft with an unaudited
-reference implementation**. Nothing in this repository is a production-security
-certification, a UC-security theorem, or a freedom-to-operate opinion.
+> **CURRENT STATUS: UNSOUND.** Begin with [`SECURITY.md`](./SECURITY.md), not
+> the historical protocol or proof claims. The external review confirmed key
+> recovery and invalid security arguments. Nothing here is production-security
+> certification, a UC-security theorem, or a freedom-to-operate opinion.
 
 ## 1. Reviewer reading order
 
-1. **Scope and adversary:** [`THREATMODEL.md`](./THREATMODEL.md). Start here for
-   static corruptions, honest majority, rushing behavior, timing, channels,
-   storage obligations, and explicit non-claims.
-2. **Protocol:** [`../SPEC.md`](../SPEC.md), especially §2–§10. This is the
-   normative protocol specification and notation source.
-3. **Claimed security result:** [`proof/PROOF.md`](./proof/PROOF.md), with
-   [`PROOF_STATUS.md`](./PROOF_STATUS.md) alongside it. The status ledger is the
-   quickest way to distinguish proved statements, named assumptions, proof
-   sketches, and UC roadmap items.
-4. **Paper presentation:** [`paper/OHM-ECDSA.md`](./paper/OHM-ECDSA.md) or the
-   typeset [`paper/main.pdf`](./paper/main.pdf). The paper is a summary; the
-   proof working document and status ledger carry the finer-grained claims.
-5. **Machine-checked mathematics:** [`../formal/README.md`](../formal/README.md)
-   and [`../formal/PROOF.md`](../formal/PROOF.md). These explain the 117-theorem
-   Lean development and its exact curve/subgroup model.
-6. **Rust extraction boundary:**
-   [`../formal/RUST_REFINEMENT.md`](../formal/RUST_REFINEMENT.md) and
-   [`../proofs/README.md`](../proofs/README.md). These distinguish checked pure
-   protocol kernels from unverified session orchestration and trusted models.
-7. **Implementation evidence:** [`TRACEABILITY.md`](./TRACEABILITY.md), mapping
-   claims to code and positive/negative tests, and
-   [`ARCHITECTURE.md`](./ARCHITECTURE.md) for repository and module navigation.
-8. **Deployment interpretation:** [`runbook.md`](./runbook.md). This is operator
-   guidance for research deployments, not evidence of production readiness.
+1. **Current security status:** [`SECURITY.md`](./SECURITY.md).
+2. **External cryptographic review:**
+   [`reviews/2026-12-01-external-review.md`](./reviews/2026-12-01-external-review.md).
+3. **Post-review claim ledger:** [`PROOF_STATUS.md`](./PROOF_STATUS.md). This
+   supersedes historical labels elsewhere.
+4. **Active remediation design:** [`remediation/C1-H1.md`](./remediation/C1-H1.md),
+   covering agreed signing intent and reliable broadcast only.
+5. **Historical threat model and protocol:** [`THREATMODEL.md`](./THREATMODEL.md)
+   and [`../SPEC.md`](../SPEC.md). Read their withdrawal notices; the legacy
+   flows are not deployment instructions.
+6. **Withdrawn proof manuscript:** [`proof/PROOF.md`](./proof/PROOF.md), useful
+   for locating the failed G4/L2/§13 arguments and the surviving algebra.
+7. **Paper history:** [`paper/OHM-ECDSA.md`](./paper/OHM-ECDSA.md) and
+   [`paper/main.pdf`](./paper/main.pdf), both marked with the security
+   withdrawal.
+8. **Machine-checked mathematics:** [`../formal/README.md`](../formal/README.md),
+   [`../formal/PROOF.md`](../formal/PROOF.md), and
+   [`../formal/RUST_REFINEMENT.md`](../formal/RUST_REFINEMENT.md). These cover
+   honest-case algebra and selected pure kernels under explicit hypotheses.
+9. **Implementation evidence:** [`TRACEABILITY.md`](./TRACEABILITY.md) and
+   [`ARCHITECTURE.md`](./ARCHITECTURE.md). Tests demonstrate behavior, not the
+   missing adversarial guarantees.
+10. **Deployment interpretation:** [`runbook.md`](./runbook.md) is frozen and
+    must not be used to operate a signing committee.
 
 ## 2. Separate the assurance layers
 
@@ -52,46 +52,36 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 
 ## 3. Current claim boundaries
 
-- The game-based manuscript claim is stated in **AGM+ROM under ECDLP and the
-  Groth–Shoup presignature-ECDSA assumption**; the later U1 assembly is stated
-  in **EC-GGM+ROM**. Neither is a plain-ROM theorem.
-- Corruptions are **static**, malicious, and rushing, with at most `T−1`
-  corrupted parties and `n ≥ 2T−1`.
-- Overall **UC realization is not proved**. U3 is explicitly proved only at the
-  hybrid-argument level, with the realization/indexing items listed in the
-  proof and status ledger.
-- Multiplicative nonce re-randomization is **experimental and default-off**.
-  Its lemma remains a proof sketch with the named G1 heuristic and a GGM model
-  note. The Sage results are small-scale evidence only.
-- The Lean development proves algebraic and state-machine properties. The
-  extraction bridge adds selected Rust-kernel conformance results, but full
-  commit–reveal/RNG orchestration remains outside that proof.
-- Key-dependent presignatures are single-use and key-equivalent. Storage
-  rollback detection is not whole-directory rollback prevention.
-- Patent material is engineering analysis for counsel, not legal advice. Open
-  source and defensive publication do not by themselves establish FTO.
+- **C1–C6 are withdrawn as system-security claims.** See the finding-by-finding
+  ledger in [`PROOF_STATUS.md`](./PROOF_STATUS.md).
+- **Packed mode is broken**, legacy S1 signing is unsafe, and the KI storage
+  relaxation is revoked.
+- **No valid unforgeability reduction remains.** The actual auxiliary
+  `(R, k⁻¹·G, k⁻¹·X, share points)` view needs a new argument or a hiding-
+  commitment redesign.
+- **Broadcast safety depends on timing.** The remediation baseline uses an
+  established reliable-broadcast construction under explicit synchrony.
+- The Lean development checks honest-case algebraic and abstract state-machine
+  properties. Extraction covers selected pure kernels; it does not establish
+  adversarial sessions, storage, networking, or compiled-code equivalence.
+- Re-randomization and G1 remain frozen research items, not mitigations for the
+  confirmed attacks.
+- Patent material is engineering analysis for counsel, not legal advice or FTO.
 
-See [`PROOF_STATUS.md`](./PROOF_STATUS.md) for the authoritative per-lemma
-labels and [`THREATMODEL.md`](./THREATMODEL.md) for operational assumptions.
+## 4. Active review questions
 
-## 4. High-value external-review questions
+1. Does [`remediation/C1-H1.md`](./remediation/C1-H1.md) provide one final
+   reliable-broadcast outcome for every honest party, including value-versus-
+   `⊥` schedules and invocation skew?
+2. Does the canonical single-coordinator intent slot plus global durable burn
+   prevent every second honest signing polynomial for one `(X, epoch, id)`?
+3. Which construction/proof route handles the actual Feldman auxiliary view:
+   direct EC-GGM analysis with rational exponents, or hiding commitments?
+4. How should complaint evidence and blame tokens bind signed P2P shares,
+   reveals, commitments, sessions, and envelope slots without framing anyone?
 
-1. Is the game sequence and session-composition argument sufficient for the
-   claimed game-based functionality, especially the extra transcript beyond
-   the Groth–Shoup oracle interface?
-2. Is the AGM representation extraction and simultaneous-embedding argument in
-   proof §7.3 faithful to the model and free of hidden adaptive-choice issues?
-3. Is the corrected simulator-trapdoor treatment of the P4 `ε′` opening in
-   proof §§12–13 valid, and exactly which privacy statement does it establish?
-4. Does the U3 write-up support its stated hybrid-argument-level UC claim, and
-   what precisely remains for a full UC realization theorem?
-5. Can G1 be proved, replaced by a standard assumption, or sharply bounded?
-   Are the small-field probe and its random-function/Wagner controls modeling
-   the intended adversary?
-6. Are the single-use, poisoning, restart, refresh, and re-sharing obligations
-   sufficient at the protocol/implementation boundary?
-
-These are review questions, not assertions that a defect is known.
+These questions follow the confirmed break; they are not assertions that the
+current implementation is safe.
 
 ## 5. Reproduce the public artifacts
 
@@ -126,6 +116,9 @@ parts of the system. None substitutes for external cryptographic review.
 
 ### Protocol and security
 
+- [`SECURITY.md`](./SECURITY.md) — **current authoritative UNSOUND status**.
+- [`reviews/2026-12-01-external-review.md`](./reviews/2026-12-01-external-review.md) — full external cryptographic review.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — proposed signing-intent and reliable-broadcast repair.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

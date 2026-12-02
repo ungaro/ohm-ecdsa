@@ -1,8 +1,9 @@
 # OHM-ECDSA deployment runbook (operator-facing)
 
-**Unaudited research code — do NOT secure real assets with it** (SPEC
-§13.6). This runbook describes how to *operate* the reference node; it
-does not make the code production-grade. Commands assume the workspace
+**UNSOUND — OPERATIONS FROZEN. Do NOT run a signing committee or new testnet
+signatures.** External review confirmed key recovery and transport/blame flaws
+([`SECURITY.md`](./SECURITY.md)). This runbook is retained only as historical
+reference and must not be used for deployment. Commands assume the workspace
 binary (`cargo build --release -p ohm-ecdsa-node`; below
 `ohm-ecdsa-node` stands for `target/release/ohm-ecdsa-node`). For the repository-wide assurance map and
 reviewer reading order, see [`docs/README.md`](./README.md).

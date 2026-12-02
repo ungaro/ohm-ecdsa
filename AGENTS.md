@@ -7,8 +7,13 @@ knowledge of the project.
 
 `ohm-ecdsa` is a Rust **library crate** (not a binary) implementing
 OHM-ECDSA: an open, honest-majority threshold ECDSA protocol over secp256k1.
-It is a **reference implementation of an unreviewed protocol draft** —
-unaudited research code, not for securing real assets (see `SPEC.md` §13).
+It is a **reference implementation of an UNSOUND protocol under security
+remediation**. External review confirmed key recovery, inconsistent broadcast,
+framing, and invalid proofs. Do not secure assets or present tests/demos as
+security evidence. Read `docs/SECURITY.md`, `docs/PROOF_STATUS.md`, and
+`docs/remediation/C1-H1.md` first; those documents override older claims in this
+guide and the protocol sources. The C-1/H-1 design must be reviewed before any
+protocol implementation resumes.
 
 The repo is a **two-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking) and the transport

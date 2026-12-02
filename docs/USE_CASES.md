@@ -3,7 +3,10 @@
 This page collects ecosystem and deployment motivation. It is **not** part of
 the normative protocol or security proof. For claim boundaries, read
 [`THREATMODEL.md`](./THREATMODEL.md) and [`PROOF_STATUS.md`](./PROOF_STATUS.md).
-The implementation is unaudited research code and must not secure real assets.
+**The protocol is UNSOUND and all deployment scenarios are hypothetical future
+motivation, not current recommendations.** Comparison cells claiming security,
+robustness, or identifiable abort describe withdrawn pre-review claims. See
+[`SECURITY.md`](./SECURITY.md).
 
 ## 1. Comparison with DJNPO20 and KU24
 

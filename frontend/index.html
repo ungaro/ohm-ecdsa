@@ -9,7 +9,7 @@
 <body>
 
 <header class="site-header">
-  <div class="banner">Unaudited research code — not for securing real assets (SPEC §13)</div>
+  <div class="banner">UNSOUND — external review confirmed key recovery. Historical educational demo only; do not use for signing.</div>
   <nav class="nav">
     <span class="brand">OHM-ECDSA</span>
     <span class="links">
@@ -19,11 +19,10 @@
     </span>
   </nav>
   <p class="pitch">
-    An honest-majority threshold ECDSA protocol over secp256k1 — no single
-    party ever holds the key, any <code>t</code> of <code>n</code> sign, and
-    every share is checked against public Feldman commitments so a cheater
-    is <em>named</em>, not just rejected. Everything on this page is computed
-    live in your browser: the protocol's own Rust code, compiled to WebAssembly.
+    An interactive view of Shamir sharing and Feldman point checks—the algebraic
+    primitives used by the withdrawn OHM-ECDSA draft. These checks still reject
+    wrong scalar shares, but they do not make the end-to-end protocol safe.
+    Everything on this page is computed locally from the historical Rust code.
   </p>
 </header>
 

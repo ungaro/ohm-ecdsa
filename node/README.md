@@ -1,9 +1,10 @@
 # ohm-ecdsa-node — reference transport for OHM-ECDSA
 
-> **Unaudited research code. Do NOT secure real assets with it.** See
-> [`SPEC.md`](../SPEC.md) §13 for the full disclaimers; everything the core
-> crate says about being a reference implementation of an unreviewed protocol
-> draft applies here doubly — this crate adds a *network* to it.
+> **UNSOUND — SECURITY FREEZE. Do NOT run a signing committee.** External
+> review reproduced cross-message key recovery, broadcast splitting, honest-
+> party framing, and acceptor-state exhaustion in this crate. See
+> [`../docs/SECURITY.md`](../docs/SECURITY.md). Everything below is historical
+> implementation documentation, not operating guidance.
 
 For the repository-wide reviewer reading order and assurance boundaries, see
 [`docs/README.md`](../docs/README.md).

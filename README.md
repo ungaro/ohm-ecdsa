@@ -1,38 +1,35 @@
-# OHM-ECDSA — reference implementation
+# OHM-ECDSA — UNSOUND / security remediation
 
-> ⚠️ **Unaudited research code for an unreviewed protocol draft.**
-> Do not secure real assets with this code. See [`SPEC.md`](./SPEC.md) §11
-> (security analysis and proof pointers) and §13 (disclaimers). §12 is
-> engineering analysis, not legal advice.
+> **SECURITY FREEZE — UNSOUND. Do not deploy or use for signing.**
+> External cryptographic review confirmed long-term key-recovery attacks,
+> inconsistent broadcast, honest-party framing, and an invalid unforgeability
+> reduction. Read **[`docs/SECURITY.md`](./docs/SECURITY.md)** before anything
+> else. Testnet transactions and passing tests are not security evidence.
 
-Open honest-majority threshold ECDSA over secp256k1: **one-round online
-signing**, **identifiable abort at every broadcast**, no Paillier, no OT,
-no class groups, no range proofs — just Shamir + Feldman VSS + Beaver
-triples + commit-reveal DKG. The full protocol is specified in
-[`SPEC.md`](./SPEC.md), including the patent design-around analysis
-(US 11,757,657 / Sepior and KU24 / Dfns; §12).
+OHM-ECDSA is an open research codebase exploring honest-majority threshold
+ECDSA over secp256k1 from classical components. Its current construction is
+**not safe**. The repository now serves as a transparent record of the design,
+the external break, and the remediation work—not as a usable threshold wallet.
 
-## Start here: external cryptographer review
+## Security status: external review
 
-**[Open the documentation and review guide](./docs/README.md).** It separates
-manuscript proofs, Lean results, Rust extraction, tests, empirical probes, and
-demos, and gives a recommended reading order.
+1. **[Security notice](./docs/SECURITY.md)** — current authoritative status and
+   independently reproduced findings.
+2. **[Full external review](./docs/reviews/2026-12-01-external-review.md)** —
+   findings C-1–C-3, H-1–H-6, and the remaining implementation/model audit.
+3. **[Post-review proof ledger](./docs/PROOF_STATUS.md)** — all withdrawn and
+   narrowed claims.
+4. **[C-1/H-1 remediation design](./docs/remediation/C1-H1.md)** — proposed
+   agreed signing intent, global burn-before-release, and reliable broadcast.
+5. **[Documentation guide](./docs/README.md)** — historical design, formal
+   artifacts, and reproduction commands.
 
-The shortest high-signal path is:
+No protocol code is changed by the initial security freeze. The C-1/H-1 design
+must be reviewed before implementation; C2/C5 require a separate new proof or a
+construction change. Medium and low findings remain queued behind that model
+repair.
 
-1. [`docs/THREATMODEL.md`](./docs/THREATMODEL.md) — adversary, assumptions, and non-claims.
-2. [`SPEC.md`](./SPEC.md) §2–§10 — normative protocol.
-3. [`docs/PROOF_STATUS.md`](./docs/PROOF_STATUS.md) + [`docs/proof/PROOF.md`](./docs/proof/PROOF.md) — exact claim labels and arguments.
-4. [`formal/README.md`](./formal/README.md) + [`formal/RUST_REFINEMENT.md`](./formal/RUST_REFINEMENT.md) — machine-checked model and partial Rust-kernel bridge.
-5. [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md) — claims mapped to implementation and negative tests.
-
-The main manuscript claim is game-based in AGM+ROM under ECDLP plus the
-Groth–Shoup presignature-ECDSA assumption; it is not a plain-ROM, UC,
-adaptive-corruption, or externally reviewed theorem. The Lean/extraction work
-covers explicit mathematics and selected pure protocol kernels, not whole
-sessions or compiled code.
-
-**Contents:** [Review guide](#start-here-external-cryptographer-review) ·
+**Contents:** [Security status](#security-status-external-review) ·
 [Motivation](#motivation-the-patent-situation) ·
 [How it works](#how-it-works) · [Quick start](#quick-start) ·
 [Usage](#usage) · [Examples](#examples) ·
@@ -86,7 +83,12 @@ we've seen with Schnorr/ECDSA. Don't patent
 math."*](https://x.com/chelseakomlo/status/2081889904309702805)
 OHM-ECDSA is one answer to that call.
 
-## How it works
+## How it works (historical, withdrawn flow)
+
+> The diagrams below describe the broken pre-review design. They omit the
+> mandatory agreed-intent/global-consumption step and assume a broadcast
+> primitive the implementation does not provide. Do not implement or deploy
+> this flow; see [`docs/remediation/C1-H1.md`](./docs/remediation/C1-H1.md).
 
 Heavy cryptography runs **offline**, in bulk, ahead of time. When a
 message arrives, signing is **one broadcast round** of local arithmetic:
@@ -247,7 +249,11 @@ and open-source comparison tables, timing methodology, deployment scenarios,
 and non-goals. Those pages are informative motivation, not part of the security
 proof or an FTO opinion.
 
-## Status
+## Implementation inventory (not security status)
+
+**The protocol is UNSOUND. The lists below record what code exists, not what is
+safe or proved. Packed mode, legacy signing, KI storage relaxation, and new
+testnet signatures are prohibited by [`docs/SECURITY.md`](./docs/SECURITY.md).**
 
 **Implemented in the core library**
 
@@ -370,14 +376,14 @@ table. Contributions should keep `cargo fmt`, `cargo clippy --workspace
 
 ## Security notes
 
-* Presignature records are **single-use** and their shares are
-  **key-equivalent** (SPEC §8.6) — store and erase them like key shares.
-* Every broadcast is verified against public commitments; a wrong share
-  aborts with the sender's identity (`Error::Abort`).
-* Secret-holding structs erase on `Drop` via `zeroize` (compiler-fenced;
-  production additionally needs mlock, ideally HSMs; §13.3).
-* The full transport, storage, and hardening checklist for deployments
-  is SPEC §13.
+* **Current status is UNSOUND**: [`docs/SECURITY.md`](./docs/SECURITY.md).
+* All presignature and KI-pool shares require key-share-grade protection and
+  epoch invalidation; the former KI storage relaxation is revoked.
+* Local atomic consume is insufficient. No share may be released before a
+  consistently accepted signing intent and durable global burn.
+* Feldman point checks still reject wrong scalars, but the current complaint
+  and token protocols do not provide framing-free blame.
+* Historical deployment guidance in SPEC §13 and the runbook is frozen.
 
 ## Patent notes
 

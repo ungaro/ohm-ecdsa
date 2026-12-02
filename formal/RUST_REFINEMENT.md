@@ -1,5 +1,9 @@
 # Rust→Lean refinement track
 
+> **Protocol status: UNSOUND.** This partial refinement work does not model the
+> confirmed C-1/H-1 attacks or full sessions. Finding M-9 also identifies RNG,
+> batch-weight, and coverage corrections. See `../docs/SECURITY.md`.
+
 This document defines the scope of the hax/Aeneas verification track. It is a
 **partial pure-kernel refinement result**, not a claim of full Rust session,
 whole-crate, or compiled-code equivalence. Package-level build commands and the

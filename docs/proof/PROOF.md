@@ -2,7 +2,15 @@
 
 **Author:** Alp Guneysel (GitHub: [ungaro](https://github.com/ungaro))
 
-**Working document v0.2.** Companion to `SPEC.md` §11. Status per lemma is
+> **SECURITY WITHDRAWAL (2026-12-01): UNSOUND.** External review invalidated
+> the game sequence, L2, the §13 reduction, framing-freeness, broadcast
+> consistency, and multiple construction assumptions. Every “proved here” label
+> below is therefore **historical**, not a current claim. The authoritative
+> ledger is [`../PROOF_STATUS.md`](../PROOF_STATUS.md); the report is
+> [`../reviews/2026-12-01-external-review.md`](../reviews/2026-12-01-external-review.md).
+> Do not cite this document as a valid security proof.
+
+**Working document v0.2 (withdrawn).** Companion to `SPEC.md` §11. Status per lemma is
 marked **[proved here]**, **[proof sketched]**, or **[open]**. The model is
 game-based security with **no rewinding anywhere**; the assumption base is
 marked per component — ROM for C3/C4 and L1, AGM+ROM (under ECDLP and the

@@ -1,5 +1,10 @@
 # Traceability — claims → code → tests
 
+> **POST-REVIEW: this is a historical behavior map, not a security coverage
+> map.** External attacks falsified several claims that the suite did not test.
+> Read [`SECURITY.md`](./SECURITY.md) and [`PROOF_STATUS.md`](./PROOF_STATUS.md);
+> no row below upgrades a withdrawn claim.
+
 A reviewer-facing map from every security-relevant assertion in `SPEC.md`,
 `docs/THREATMODEL.md`, and `docs/PROOF_STATUS.md` to (a) the code that
 discharges it and (b) the tests that exercise it — including the
