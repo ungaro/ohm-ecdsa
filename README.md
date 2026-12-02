@@ -20,9 +20,10 @@ the external break, and the remediation work—not as a usable threshold wallet.
 3. **[Post-review proof ledger](./docs/PROOF_STATUS.md)** — all withdrawn and
    narrowed claims.
 4. **[C-1/H-1 remediation design](./docs/remediation/C1-H1.md)** — proposed
-   signing intent, durable acknowledgement certificates, burn-before-release,
-   and reliable broadcast, revised after the
-   [R-1–R-8 design review](./docs/reviews/2026-12-02-c1-h1-design-review.md).
+   asynchronous signing certificates with positive presign provenance, plus
+   scheduled reliable broadcast for offline rounds. Revised after the
+   [R-1–R-8 review](./docs/reviews/2026-12-02-c1-h1-design-review.md) and
+   [S-1–S-6 review](./docs/reviews/2026-12-02-c1-h1-design-review-2.md).
 5. **[Documentation guide](./docs/README.md)** — historical design, formal
    artifacts, and reproduction commands.
 
@@ -381,9 +382,10 @@ table. Contributions should keep `cargo fmt`, `cargo clippy --workspace
 * **Current status is UNSOUND**: [`docs/SECURITY.md`](./docs/SECURITY.md).
 * All presignature and KI-pool shares require key-share-grade protection and
   epoch invalidation; the former KI storage relaxation is revoked.
-* Local atomic consume is insufficient. No share may be released before a
-  certified signing intent, the node's durable burn and at-most-once
-  acknowledgement, and its local authorization/record checks.
+* Local atomic consume is insufficient. No share may be released without a
+  certified signing intent, positive current-process presign provenance, the
+  node's durable `(X,id)` burn and at-most-once acknowledgement, and its local
+  authorization/record checks.
 * Feldman point checks still reject wrong scalars, but the current complaint
   and token protocols do not provide framing-free blame.
 * Historical deployment guidance in SPEC §13 and the runbook is frozen.

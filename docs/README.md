@@ -13,8 +13,9 @@
 3. **Post-review claim ledger:** [`PROOF_STATUS.md`](./PROOF_STATUS.md). This
    supersedes historical labels elsewhere.
 4. **Active remediation design:** [`remediation/C1-H1.md`](./remediation/C1-H1.md),
-   covering certified signing intent and reliable broadcast only, together with
-   its [R-1–R-8 external design review](./reviews/2026-12-02-c1-h1-design-review.md).
+   covering asynchronous certified signing and scheduled offline broadcast,
+   together with its [R-1–R-8 review](./reviews/2026-12-02-c1-h1-design-review.md)
+   and [S-1–S-6 review](./reviews/2026-12-02-c1-h1-design-review-2.md).
 5. **Historical threat model and protocol:** [`THREATMODEL.md`](./THREATMODEL.md)
    and [`../SPEC.md`](../SPEC.md). Read their withdrawal notices; the legacy
    flows are not deployment instructions.
@@ -60,12 +61,13 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 - **No valid unforgeability reduction remains.** The actual auxiliary
   `(R, k⁻¹·G, k⁻¹·X, share points)` view needs a new argument or a hiding-
   commitment redesign.
-- **Broadcast safety depends on timing.** The remediation baseline uses an
-  established reliable-broadcast construction under explicit synchrony.
-- **Signing-key uniqueness is designed to be timing-independent.** The proposed
-  release rule additionally requires `q = ⌊(n+f)/2⌋ + 1` durable, at-most-once
-  acknowledgements. Two certificates intersect in an honest party; timing
-  failure may stall signing but must not create two signing polynomials.
+- **Offline broadcast safety depends on timing.** Scheduled DKG/presign rounds
+  use Dolev–Strong with agreed first-round origins, previous-round origins for
+  later rounds, silent-sender deadlines, and `W ≥ 2·(Δ_net + Δ_proc)`.
+- **Signing-key uniqueness is designed to be asynchronous.** Direct signed
+  intents require `q = ⌊(n+f)/2⌋ + 1` durable, at-most-once acknowledgements.
+  Positive current-process presign provenance blocks restored or unknown ids,
+  and `(X,id)`-keyed consumption survives epoch/committee changes.
 - The Lean development checks honest-case algebraic and abstract state-machine
   properties. Extraction covers selected pure kernels; it does not establish
   adversarial sessions, storage, networking, or compiled-code equivalence.
@@ -75,16 +77,18 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 
 ## 4. Active review questions
 
-1. Does the exact local-clock, `length ≥ r`, immediate-relay, two-candidate
-   Dolev–Strong schedule in [`remediation/C1-H1.md`](./remediation/C1-H1.md)
-   provide one final value-or-`⊥` output under the stated bounds?
-2. Do certificate intersection, durable at-most-once acknowledgement, terminal
-   tombstoning, and startup retirement of every pre-existing record prevent
-   every second honest signing polynomial without assuming universal slot
-   participation, timing, or detectable whole-directory rollback?
-3. Which construction/proof route handles the actual Feldman auxiliary view:
+1. Does positive in-memory presign provenance close both restore directions,
+   especially a backup taken before the acknowledged id existed?
+2. Does direct asynchronous signing with certificates keyed by `(X,id)` prevent
+   every second honest signing polynomial across partitions, restart, and
+   same-committee refresh without using Dolev–Strong, while safely refusing
+   unreviewed committee migration?
+3. Do the agreed session `start_time`, previous-round origins, and
+   `(T+1)·W` deadlines give every expected offline slot a final value-or-`⊥`
+   outcome, including a silent sender?
+4. Which construction/proof route handles the actual Feldman auxiliary view:
    direct EC-GGM analysis with rational exponents, or hiding commitments?
-4. How should complaint evidence and blame tokens bind signed P2P shares,
+5. How should complaint evidence and blame tokens bind signed P2P shares,
    reveals, commitments, sessions, and envelope slots without framing anyone?
 
 These questions follow the confirmed break; they are not assertions that the
@@ -126,7 +130,8 @@ parts of the system. None substitutes for external cryptographic review.
 - [`SECURITY.md`](./SECURITY.md) — **current authoritative UNSOUND status**.
 - [`reviews/2026-12-01-external-review.md`](./reviews/2026-12-01-external-review.md) — full external cryptographic review.
 - [`reviews/2026-12-02-c1-h1-design-review.md`](./reviews/2026-12-02-c1-h1-design-review.md) — R-1–R-8 review of the first remediation design.
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 2 signing-intent certificate and reliable-broadcast repair.
+- [`reviews/2026-12-02-c1-h1-design-review-2.md`](./reviews/2026-12-02-c1-h1-design-review-2.md) — conditional C-1 assessment and S-1–S-6 review of revision 2.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 3 asynchronous signing-certificate and scheduled offline-broadcast repair.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

@@ -83,8 +83,9 @@ not claim to repair C2/C5.
 
 A future status upgrade requires, in order:
 
-1. reviewed C-1/H-1 design with an exact synchronous broadcast schedule,
-   timing-independent certificate intersection, and explicit recovery model;
+1. reviewed C-1/H-1 design with positive current-process presign provenance,
+   `(X,id)`-keyed consumption, asynchronous certificate intersection, and an
+   exact synchronous schedule for offline broadcast;
 2. negative regression tests for the external attacks and value-versus-`⊥`
    schedules;
 3. a new proof of the unique-signing-polynomial and consumption invariants;

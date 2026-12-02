@@ -55,8 +55,9 @@ Until a redesigned protocol receives a new proof and independent review:
    A record that is key-free before binding becomes key-equivalent in effect
    once any later signature can use it (**H-5**).
 4. **No signing request may release a share using the legacy S1 flow.** Per-node
-   consumption is insufficient. A future implementation must first agree on the
-   complete signing intent and consume globally (**C-1**).
+   consumption is insufficient. A future implementation must use positive
+   current-process presign provenance, one certified signing intent, and durable
+   `(X,id)` burn/at-most-once acknowledgement before release (**C-1**).
 5. **The current echo acceptor is not a consistent-broadcast primitive.** It can
    return different values at `n = 2T−1`; safety is not timing-independent
    (**H-1**).
@@ -88,11 +89,11 @@ The following narrower statements are not withdrawn:
 The first design milestone is restricted to the two failures on which the rest
 of the system depends:
 
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — an agreed-signing-intent
-  protocol with durable acknowledgement certificates and burn-before-release,
-  plus a reliable-broadcast baseline. Broadcast correctness uses explicit
-  synchrony; the certificate-intersection rule separately keeps the proposed
-  unique-signing-polynomial invariant independent of timing.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — direct asynchronous
+  signing with positive current-process presign provenance, durable
+  acknowledgement certificates keyed by `(X,id)`, and burn-before-release.
+  Scheduled Dolev–Strong broadcast is confined to DKG/presign and uses explicit
+  synchrony; the signing unique-polynomial argument does not depend on it.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
