@@ -72,6 +72,22 @@ Lake manifests are committed.
     (`NoZeroSMulDivisors` and a nonzero generator), exactly the correct scalar
     share is accepted.
   - `evalCommitment_add`: commitment evaluation is additive.
+- `OhmEcdsa/Pedersen.lean` (C-3/H-3 candidate; see
+  [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md))
+  - `pedersenEvalCommitment_eq_eval` / `pedersen_accepts_eval`: commitment and
+    correct pair-share equations for value/blinding polynomials.
+  - `pedersenEvalCommitment_add`, `_smul`, `_add_const`, and `_combined`:
+    linear operations and the combined polynomial `ω + ζω′` used by the proposed
+    simulator.
+  - `sigmaExtract_accepted` / `sigmaPairExtract_accepted`: generic algebraic
+    extraction from two accepting transcripts with distinct challenges.
+  - `openPower_complete` / `openPower_extract` and `pedersenProduct_complete` /
+    `pedersenProduct_extract`: completeness and algebraic extraction equations
+    for the proposed power-opening and product proofs.
+  - `pedersen_product_relation` / `pedersen_sign_pair_relation`: the exact
+    product-witness and online value/blind-pair linear identities.
+  These are not proofs of computational binding, Fiat–Shamir soundness, zero
+  knowledge, auxiliary-view privacy, or unforgeability.
 - `OhmEcdsa/Secp256k1Primality.lean` and `OhmEcdsa/Secp256k1.lean`
   - `secp256k1Order_prime`: primality of the secp256k1 subgroup order via a
     Lucas certificate, with all numeric residue checks kernel-decided, making
@@ -278,6 +294,11 @@ abstract certificate and trace invariants, not Rust networking/storage
 conformance, snapshot/clone safety, P1–P4 split-view privacy, or the scheduled
 Dolev–Strong theorem. Session-validity and record-uniqueness predicates (I11)
 remain explicit assumptions rather than proved cryptographic facts.
+
+The newer `Pedersen` module is algebraic evidence for an unreviewed C-3/H-3
+candidate, not an implementation or security theorem. Its two-challenge results
+prove only the extraction equations; random-oracle and hardness arguments remain
+external obligations.
 
 The planned non-curve roadmap and the explicit-curve/low-`s`/subgroup-linkage/
 actual-verification extensions are complete. Whole-curve cyclicity and

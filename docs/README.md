@@ -25,6 +25,7 @@
    [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md),
    [`../formal/OhmEcdsa/IntentSafety.lean`](../formal/OhmEcdsa/IntentSafety.lean), and
    [`../formal/OhmEcdsa/IntentSystem.lean`](../formal/OhmEcdsa/IntentSystem.lean).
+   Reference implementation: [`../remediation/README.md`](../remediation/README.md).
 5. **Historical threat model and protocol:** [`THREATMODEL.md`](./THREATMODEL.md)
    and [`../SPEC.md`](../SPEC.md). Read their withdrawal notices; the legacy
    flows are not deployment instructions.
@@ -55,6 +56,7 @@ interchangeable:
 | Lean model | `formal/` | Kernel-checked algebra, explicit curve/subgroup results, abstract state machines | Computational ROM/AGM/EC-GGM reductions |
 | Rust→Lean extraction | `proofs/` | Functional formulas and branches for selected pure Rust kernels | Whole-session, whole-crate, `k256`-internal, network, storage, or compiled-code equivalence |
 | Rust tests and fuzzing | `tests/`, `node/tests/`, `fuzz/` | Behavioral corroboration, fault attribution, regression detection | Cryptographic proof obligations |
+| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines and 11 negative tests | Mesh integration, fsynced storage, or production security |
 | Sage probe | `analysis/` | Small-scale empirical evidence about G1 and a positive control | A proof at secp256k1 scale |
 | EVM/frontend demos | `demo-evm/`, `frontend/` | End-to-end interoperability and interactive explanation | Mainnet readiness or protocol security |
 
@@ -102,8 +104,10 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
    chains accepted early and the earlier-honest-signer argument?
 3. Can split-view privacy for P1–P4 be proved, or must every offline theorem
    retain the timing bound as a key-safety assumption?
-4. Which construction/proof route handles the actual Feldman auxiliary view:
-   direct EC-GGM analysis with rational exponents, or hiding commitments?
+4. Does the full-Pedersen candidate in
+   [`remediation/C3-H3.md`](./remediation/C3-H3.md) make every auxiliary-view
+   element simulatable from external `X`, `R`, and signatures, including P2/P4
+   correlations and signing blinding shares, with a valid Theorem-3 reduction?
 5. How should complaint evidence and blame tokens bind signed P2P shares,
    reveals, commitments, sessions, and envelope slots without framing anyone?
 
@@ -113,8 +117,11 @@ current implementation is safe.
 ## 5. Reproduce the public artifacts
 
 ```bash
-# Rust core + node: 233 tests at the documented revision
+# Rust core + node + isolated remediation: 244 tests at the documented revision
 cargo test --workspace
+
+# Remediation profile only
+cargo test -p ohm-ecdsa-remediation
 
 # Main Lean development and theorem-axiom audit
 cd formal
@@ -152,9 +159,11 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-c1-h1-design-review-5.md`](./reviews/2026-12-02-c1-h1-design-review-5.md) — conditional assessment and V-1–V-4 review of revision 5.
 - [`reviews/2026-12-02-c1-h1-design-review-6.md`](./reviews/2026-12-02-c1-h1-design-review-6.md) — executed Lean checks and W-1–W-4 review of revision 6.
 - [`reviews/2026-12-02-c1-h1-design-review-7.md`](./reviews/2026-12-02-c1-h1-design-review-7.md) — clean rebuild and X-1/X-2 review of revision 7.
+- [`reviews/2026-12-02-remediation-implementation-changelog.md`](./reviews/2026-12-02-remediation-implementation-changelog.md) — reviewer changelog and review order for the isolated C-1/H-1 implementation and unreviewed C-3/H-3 candidate.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 7 asynchronous online-signing and scheduled offline-broadcast repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
+- [`remediation/C3-H3.md`](./remediation/C3-H3.md) — unreviewed full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation plan for C-3/H-3.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.
@@ -174,6 +183,8 @@ parts of the system. None substitutes for external cryptographic review.
   and known engineering limitations.
 - [`../node/README.md`](../node/README.md) — real TCP/mTLS node, ceremony,
   durable stores, robust drivers, CLI, and tests.
+- [`../remediation/README.md`](../remediation/README.md) — isolated certified-
+  signing and scheduled-broadcast implementation, tests, and integration limits.
 - [`runbook.md`](./runbook.md) — research-deployment operations and incidents.
 - [`diagrams.md`](./diagrams.md) — Mermaid walkthroughs.
 - [`../demo-evm/README.md`](../demo-evm/README.md) — Sepolia/Plume testnet demo

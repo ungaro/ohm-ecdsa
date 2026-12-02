@@ -42,13 +42,17 @@ indexing.
 
 ## 3. Lean and extraction artifacts
 
-The 145 principal Lean theorems remain kernel-checked **under their explicit
+The 161 principal Lean theorems remain kernel-checked **under their explicit
 hypotheses**, subject to the reproducible build/audit commands. Their scope is:
 
 - honest-case polynomial, Feldman, opening, signing, refresh/re-sharing,
   packed/KI, low-`s`, curve/subgroup, and state-transition algebra;
 - DLEQ **completeness**, not special soundness, extraction, zero knowledge, or
   Fiat–Shamir security;
+- C-3/H-3 candidate Pedersen commitment, Sigma completeness, and algebraic
+  two-challenge extraction equations in `OhmEcdsa/Pedersen.lean`; these do not
+  establish computational binding, HVZK, random-oracle security, auxiliary-view
+  privacy, or the ECDSA reduction;
 - product bindings, Beaver relations, and the nonce conversion relation as
   hypotheses where stated—not adversarial establishment of those relations;
 - selected pure Rust-kernel models and direct specification bridges, not full
@@ -89,9 +93,12 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 
 ## 5. Remediation gate
 
-The active design work is [`remediation/C1-H1.md`](./remediation/C1-H1.md). It
-targets only reliable broadcast and unique agreed signing polynomials. It does
-not claim to repair C2/C5.
+The reviewed C-1/H-1 design is [`remediation/C1-H1.md`](./remediation/C1-H1.md).
+The next, still-unreviewed cryptographic candidate is
+[`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
+proof-carrying `OpenPower`, Pedersen product proofs, and an external-challenge
+simulation plan. It does not claim to repair C2/C5; all C1–C6 rows stay
+withdrawn.
 
 A future status upgrade requires, in order:
 

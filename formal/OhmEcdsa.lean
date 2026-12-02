@@ -2,6 +2,7 @@ module
 
 public import OhmEcdsa.Shamir
 public import OhmEcdsa.Feldman
+public import OhmEcdsa.Pedersen
 public import OhmEcdsa.Secp256k1
 public import OhmEcdsa.Secp256k1Curve
 public import OhmEcdsa.Secp256k1Linkage

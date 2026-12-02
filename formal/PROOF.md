@@ -61,7 +61,7 @@ acceptance and ECDSA verification there. The exponent/subgroup equivalence is
 also proved scalar-linear. Whole-curve cardinality, cofactor, and cyclicity are
 not proved.
 
-All 145 principal exported theorems are covered by `Audit.lean`. The audit
+All 161 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -72,6 +72,7 @@ reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 |---|---|---|
 | `OhmEcdsa/Shamir.lean` | `reconstruct_eq_eval`, `eq_of_degree_lt_of_eval_eq_on`, `reconstruct_eq_explicit_sum`, `reconstruct_add`, `reconstruct_smul` | Distinct-node interpolation reconstructs low-degree polynomials uniquely and linearly; the explicit nested-product form matches the Rust coefficient loop |
 | `OhmEcdsa/Feldman.lean` | `evalCommitment_eq_eval_smul`, `accepts_eval`, `accepts_iff`, `evalCommitment_add` | `EvalCom(A[p],x) = p(x)•G`; exactly the correct scalar share passes in the prime-order-group model |
+| `OhmEcdsa/Pedersen.lean` | `pedersen_accepts_eval`, `pedersenEvalCommitment_combined`, `sigmaPairExtract_accepted`, `openPower_extract`, `pedersenProduct_extract`, `pedersen_sign_pair_relation` | C-3/H-3 candidate only: value/blind-pair algebra, combined commitments, and two-challenge extraction equations; no computational security claim |
 | `OhmEcdsa/Robustness.lean` | `honest_majority_survivors`, `robust_reconstruct` | Honest majority leaves at least `T` survivors after at most `T−1` expulsions, and their shares reconstruct correctly |
 | `OhmEcdsa/Open.lean` | `mem_acceptedSenders_iff`, `mem_rejectedSenders_of_ne`, `robust_open_correct` | Point checks accept exactly the committed scalar evaluations, reject every wrong scalar, and leave an honest-majority quorum that reconstructs the committed value |
 | `OhmEcdsa/Triples.lean` | `product_degree_lt_card`, `degreeReduction_degree_lt`, `triple_factory_correct` | Local products lie on `pα·pβ`; the Lagrange-weighted re-sharings form a fresh degree-`(T−1)` sharing of `α·β` |
@@ -348,6 +349,21 @@ storage proof.
 weighted aggregate verification. Extraction, zero knowledge, Fiat–Shamir
 challenge security, and invalid-batch soundness remain out of scope.
 
+### G. Pedersen remediation algebra — checked equations only
+
+`OhmEcdsa/Pedersen.lean` supports the unreviewed construction in
+[`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md). It checks pair
+verification, linear and combined-polynomial commitment identities, honest
+`OpenPower` and product-proof completeness, the product-witness relation, and the
+online signing value/blind-pair relation. Generic one- and two-base extraction
+lemmas show that two accepting transcripts with distinct challenges determine
+witnesses satisfying the public statements.
+
+These results deliberately stop before computational binding, DLOG extraction,
+random-oracle programming, HVZK, Fiat–Shamir soundness, distribution
+indistinguishability, and the external ECDSA reduction. They are algebraic
+evidence for review, not a C2/C5 upgrade.
+
 ## 7. Status after the non-curve roadmap
 
 The planned non-curve roadmap is complete, as are the explicit-curve,
@@ -355,5 +371,5 @@ conversion, low-`s`, base-point-order, exponent/subgroup-linkage, and actual
 ECDSA-verification extensions. Further formalization would be a new scope:
 whole-curve cardinality/cofactor and cyclicity, computational ROM/AGM/EC-GGM
 reductions, or expansion of the partial Rust$\leftrightarrow$Lean refinement track toward
-full-crate equivalence. The current 145 theorems make those boundaries precise. External
+full-crate equivalence. The current 161 theorems make those boundaries precise. External
 review remains necessary, particularly for the computational proof and G1.

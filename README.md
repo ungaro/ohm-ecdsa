@@ -33,13 +33,19 @@ the external break, and the remediation work—not as a usable threshold wallet.
    Evidence: [scheduled broadcast proof](./docs/remediation/DOLEV_STRONG_PROOF.md),
    [local intent safety](./formal/OhmEcdsa/IntentSafety.lean), and
    [trace-based two-release safety](./formal/OhmEcdsa/IntentSystem.lean).
-5. **[Documentation guide](./docs/README.md)** — historical design, formal
+5. **[C-3/H-3 candidate design](./docs/remediation/C3-H3.md)** — an unreviewed
+   full-Pedersen construction, `OpenPower`/product proofs, and an external-
+   challenge simulation plan. This is not a completed unforgeability proof.
+6. **[Reviewer changelog](./docs/reviews/2026-12-02-remediation-implementation-changelog.md)** —
+   exact remediation batch contents, verification, limits, and requested review
+   order.
+7. **[Documentation guide](./docs/README.md)** — historical design, formal
    artifacts, and reproduction commands.
 
-No protocol code is changed by the initial security freeze. The C-1/H-1 design
-must be reviewed before implementation; C2/C5 require a separate new proof or a
-construction change. Medium and low findings remain queued behind that model
-repair.
+The initial freeze left legacy protocol code unchanged. C-1/H-1 now have an
+isolated reference implementation; C-3/H-3 have a candidate design and algebraic
+Lean evidence only. Medium and low findings remain queued behind the
+cryptographic model repair.
 
 **Contents:** [Security status](#security-status-external-review) ·
 [Motivation](#motivation-the-patent-situation) ·
@@ -173,10 +179,12 @@ Rust 1.75+ (MSRV), no system dependencies:
 cargo test --workspace
 ```
 
-233 tests workspace-wide at the documented revision (core 123: unit +
+244 tests workspace-wide at the documented revision (core 123: unit +
 integration + the F1–F8 blame matrix + proptest properties + deterministic
 test vectors; node 110: thread- and process-level suites covering the mesh,
-persistence, ceremony, resilience, robustness, TLS, and the pool manager).
+persistence, ceremony, resilience, robustness, TLS, and the pool manager;
+remediation 11: certified signing, C-1 rollback attacks, and scheduled-broadcast
+negative/mutation tests).
 The exhaustive test inventory is in [`AGENTS.md`](./AGENTS.md), and the
 claim-by-claim map is [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md):
 end-to-end signing verified by `k256`'s ECDSA verifier, cheater identification
@@ -283,7 +291,10 @@ testnet signatures are prohibited by [`docs/SECURITY.md`](./docs/SECURITY.md).**
 - [`node/`](./node/README.md): per-party OS processes over TCP/mTLS, durable
   sealed stores, transcript/blame archives, distributed ceremony, resilient
   sessions, robust drivers, pool management, metrics, and soak testing.
-- [`formal/`](./formal/README.md): 145 machine-checked Lean theorems;
+- [`remediation/`](./remediation/README.md): isolated revision-7 certified-signing
+  and scheduled-broadcast reference state machines with negative/mutation tests;
+  not mesh-integrated and not a production persistence layer.
+- [`formal/`](./formal/README.md): 161 machine-checked Lean theorems;
   [`proofs/`](./proofs/README.md): selected extracted Rust kernels directly
   bridged to that model, with explicit trusted boundaries.
 - [`demo-evm/`](./demo-evm/README.md): five successful Sepolia/Plume testnet
@@ -332,7 +343,7 @@ here by task.
 
 ### Formal verification
 
-- **[Lean model](./formal/README.md)** — build instructions, 145 checked
+- **[Lean model](./formal/README.md)** — build instructions, 161 checked
   theorems, and scope.
 - **[Theorem guide](./formal/PROOF.md)** — mathematical meaning and assurance
   boundaries.
@@ -373,6 +384,7 @@ here by task.
 - `src/`: core protocol library, layered as `primitives/`, `protocol/`, and
   `runtime/`, with flat public re-exports.
 - `node/`: transport companion (`net/`, `party/`, `setup/`, `store/`).
+- `remediation/`: isolated certified-signing and scheduled-broadcast profile.
 - `formal/` and `proofs/`: main Lean model, extraction packages, and bridge.
 - `tests/` and `node/tests/`: behavioral, fault, property, vector, process,
   persistence, TLS, and resilience suites.

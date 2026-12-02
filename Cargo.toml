@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "node"]
+members = [".", "node", "remediation"]
 
 [package]
 name = "ohm-ecdsa"

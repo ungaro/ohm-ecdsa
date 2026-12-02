@@ -12,14 +12,18 @@ remediation**. External review confirmed key recovery, inconsistent broadcast,
 framing, and invalid proofs. Do not secure assets or present tests/demos as
 security evidence. Read `docs/SECURITY.md`, `docs/PROOF_STATUS.md`, and
 `docs/remediation/C1-H1.md` first; those documents override older claims in this
-guide and the protocol sources. The C-1/H-1 design and its normative companion
-`docs/remediation/STATE_MACHINES.md` must be reviewed before any protocol
-implementation resumes.
+guide and the protocol sources. The revision-7 C-1/H-1 design and normative
+`docs/remediation/STATE_MACHINES.md` have an isolated reference implementation.
+The C-3/H-3 full-Pedersen candidate is in `docs/remediation/C3-H3.md`; it is
+unreviewed and must not be treated as a proof or implemented in legacy paths.
 
-The repo is a **two-crate workspace**: the core library at the repo root
-(`ohm-ecdsa`, dependency-pure, no networking) and the transport
+The repo is a **three-crate workspace**: the core library at the repo root
+(`ohm-ecdsa`, dependency-pure, no networking), the transport
 companion in `node/` (`ohm-ecdsa-node`, which owns all networking — see
-`node/README.md`; M1 orchestrator driver, M2 per-party node drivers,
+`node/README.md`), and the isolated C-1/H-1 reference state machines in
+`remediation/` (`ohm-ecdsa-remediation`, no legacy raw-record signing API; see
+`remediation/README.md`). The node crate retains the historical M1/M2/M3a
+orchestration, persistence, and mTLS features described below.
 M3a per-node offline factory — triples + presign over the wire, so the
 demo signs under the key its own keygen produced, M3b persistence —
 durable presignature stores, transcript + blame-token archiving, offline
@@ -130,7 +134,10 @@ citations accurate when changing code.
   the complete C1 Beaver/presign/sign chain, committee maintenance, DLEQ
   algebra, explicit secp256k1 affine points/conversion, low-`s`, exact
   base-point order, subgroup linkage, and actual x-coordinate ECDSA
-  verification. `OhmEcdsa/IntentSafety.lean` checks local revision-7 signing-
+  verification. `OhmEcdsa/Pedersen.lean` checks only the C-3/H-3 candidate's
+  commitment, completeness, signing-pair, and two-challenge extraction algebra;
+  it does not prove computational hiding/binding, HVZK, or unforgeability.
+  `OhmEcdsa/IntentSafety.lean` checks local revision-7 signing-
   certificate and provenance invariants; `OhmEcdsa/IntentSystem.lean` adds
   append-only per-node event histories, history-preserving rollback, actual
   q-event certificates, and the two-honest-release uniqueness theorem under
@@ -149,8 +156,9 @@ citations accurate when changing code.
 
 ## Build and test commands
 
-Commands run workspace-wide by default (both crates); scope to the core
-with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
+Commands run workspace-wide by default (all three crates); scope to the core
+with `-p ohm-ecdsa`, the node crate with `-p ohm-ecdsa-node`, and the isolated
+reference profile with `-p ohm-ecdsa-remediation`.
 
 - `cd formal && lake exe cache get && lake build` — build the Lean 4 formal
   core; `lake env lean Audit.lean` prints every exported theorem's axioms
@@ -188,6 +196,13 @@ with `-p ohm-ecdsa` and to the node crate with `-p ohm-ecdsa-node`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
+- `cargo test -p ohm-ecdsa-remediation` — 11 isolated C-1/H-1 reference tests:
+  certified full arc, cross-message C-1 attacks at 2-of-3/3-of-5/4-of-7,
+  backup-before-id restore, certificate mutations, coordinator-burn guard,
+  refresh/TTL/authorization, wrong-share rejection, T-1 boundary and short-window
+  mutation, silent/full-length/flood DS cases, and private/complaint scheduling.
+  See `remediation/README.md` for non-mesh, persistence-model, and remaining
+  mutation-coverage boundaries.
 - `cargo test -p ohm-ecdsa-node` — 110 tests: 3 M1 tests in
   `node/tests/mesh_keygen.rs` (3 nodes on localhost ephemeral ports:
   keygen over `MeshTransport` reconstructs the joint key, a cheating

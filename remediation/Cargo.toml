@@ -1,0 +1,13 @@
+[package]
+name = "ohm-ecdsa-remediation"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Isolated C-1/H-1 remediation state machines for OHM-ECDSA"
+rust-version = "1.75"
+
+[dependencies]
+ohm-ecdsa = { path = ".." }
+k256 = { version = "0.13", features = ["ecdsa", "sha256"] }
+sha2 = "0.10"
+thiserror = "2"

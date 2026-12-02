@@ -8,13 +8,17 @@ not that its security claim holds. See [`SECURITY.md`](./SECURITY.md).
 
 ## 1. Repository shape
 
-The root Cargo workspace has two crates:
+The root Cargo workspace has three crates:
 
 - **`ohm-ecdsa`** (`src/`): dependency-pure protocol library, with no
   networking, file I/O, async runtime, or unsafe code.
 - **`ohm-ecdsa-node`** (`node/`): all networking, processes, durable stores,
   key-file handling, mTLS, metrics, and operator tooling. See
   [`../node/README.md`](../node/README.md).
+- **`ohm-ecdsa-remediation`** (`remediation/`): isolated revision-7 certified-
+  signing and scheduled-broadcast reference state machines. It is not integrated
+  into the node mesh and does not implement an fsynced store. See
+  [`../remediation/README.md`](../remediation/README.md).
 
 Workspace-excluded supporting projects:
 
@@ -101,15 +105,28 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
 `setup/`, and `store/`; its detailed module table is in
 [`../node/README.md`](../node/README.md).
 
+### 4.1 Isolated remediation crate
+
+| Module | Contents |
+|---|---|
+| `remediation/src/intent.rs` | Signed intents/acks, positive in-memory provenance, record/session binding, q-certificates, release/refresh/restart transitions, public-context share verification |
+| `remediation/src/broadcast.rs` | Scheduled Dolev–Strong chains, early buffering, two-candidate immediate relay, full-length no-relay rule, silent-sender `⊥` |
+| `remediation/src/schedule.rs` | Session binding, arithmetic origins/deadlines, preparation gaps, signed private slots, fixed complaint/defense schedule |
+| `remediation/tests/remediation.rs` | 11 full-arc, C-1 rollback, certificate, broadcast-boundary, and scheduling tests |
+
+This is a reference state-machine implementation only. It has no mesh integration,
+wire decoder, fsynced store, measured `Δ_prep`, or production deployment claim.
+
 ## 5. Verification artifacts
 
-- `cargo test --workspace`: **233 tests** at the documented revision — 123 core
-  and 110 node. The core includes the F1–F8 blame matrix, property tests,
-  deterministic vectors, and five narrative-example smoke tests.
+- `cargo test --workspace`: **244 tests** at the documented revision — 123 core,
+  110 node, and 11 remediation. The core includes the F1–F8 blame matrix,
+  property tests, deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.
-- [`../formal/README.md`](../formal/README.md): 145 machine-checked main-model
-  theorems and the standard-axiom audit.
+- [`../formal/README.md`](../formal/README.md): 161 machine-checked main-model
+  theorems and the standard-axiom audit, including algebraic-only evidence for
+  the unreviewed [`remediation/C3-H3.md`](./remediation/C3-H3.md) candidate.
 - [`../formal/RUST_REFINEMENT.md`](../formal/RUST_REFINEMENT.md): selected pure
   Rust kernels extracted and connected to the main model. This is not full
   orchestration or compiled-code equivalence.
@@ -121,7 +138,8 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
 
 ## 6. Known engineering limitations
 
-- No external cryptographic or implementation audit has occurred.
+- External cryptographic review returned UNSOUND; the new remediation design,
+  implementation, and Pedersen candidate still require fresh external review.
 - In-flight/finished-round crash recovery and full committee rejoin after a
   complete restart remain open. Reconnection heals links, not all protocol
   state; the soak rejoin path is demo tooling.

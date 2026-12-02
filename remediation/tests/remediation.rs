@@ -1,0 +1,514 @@
+//! Negative and mutation tests for the isolated C-1/H-1 remediation profile.
+
+use std::collections::BTreeMap;
+
+use k256::ecdsa::{SigningKey, VerifyingKey};
+use k256::elliptic_curve::scalar::IsHigh;
+use k256::AffinePoint;
+use ohm_ecdsa::{sim, Params, PartyId};
+use ohm_ecdsa_remediation::broadcast::{BroadcastOutcome, Chain, DolevStrongSlot, SlotId};
+use ohm_ecdsa_remediation::intent::{
+    compute_committee_root, key_id, Certificate, CertifiedNode, PersistentSnapshot, SignIntent,
+    SignedAck, SignedIntent,
+};
+use ohm_ecdsa_remediation::schedule::{
+    IdRange, PrivateMessage, PrivateOutcome, PrivateSlot, SessionConfig, VssSchedule, NO_COMPLAINT,
+    NO_DEFENSE,
+};
+use ohm_ecdsa_remediation::RemediationError;
+
+fn transport_key(seed: u8, party: usize) -> SigningKey {
+    let mut bytes = [0u8; 32];
+    bytes[0] = seed;
+    bytes[1] = party as u8;
+    bytes[31] = 1;
+    SigningKey::from_bytes((&bytes).into()).unwrap()
+}
+
+fn registry_for(n: usize, seed: u8) -> (Vec<SigningKey>, BTreeMap<PartyId, VerifyingKey>) {
+    let keys: Vec<_> = (1..=n).map(|i| transport_key(seed, i)).collect();
+    let registry = keys
+        .iter()
+        .enumerate()
+        .map(|(i, key)| (i + 1, *key.verifying_key()))
+        .collect();
+    (keys, registry)
+}
+
+struct Fixture {
+    params: Params,
+    x: AffinePoint,
+    nodes: Vec<CertifiedNode>,
+    transport_keys: Vec<SigningKey>,
+    intents: Vec<SignIntent>,
+    signed: Vec<SignedIntent>,
+    initial_snapshots: Vec<PersistentSnapshot>,
+}
+
+impl Fixture {
+    fn new(n: usize, t: usize, seed: u8, messages: &[&[u8]]) -> Self {
+        let params = Params::new(n, t).unwrap();
+        let mut rngs = sim::make_rngs(n, seed as u64 + 100);
+        let keys = sim::run_keygen(&params, b"remediation/key", &mut rngs).unwrap();
+        let presigs = sim::run_presign(&params, &keys, 1, &mut rngs, None).unwrap();
+        let x = keys[0].com.points[0].to_affine();
+        let committee = params.parties();
+        let (transport_keys, registry) = registry_for(n, seed);
+        let root = compute_committee_root(&committee, &registry).unwrap();
+        let nodes: Vec<_> = committee
+            .iter()
+            .map(|id| {
+                CertifiedNode::new(
+                    *id,
+                    params,
+                    committee.clone(),
+                    0,
+                    transport_keys[*id - 1].clone(),
+                    registry.clone(),
+                    10,
+                )
+                .unwrap()
+            })
+            .collect();
+        let initial_snapshots = nodes.iter().map(CertifiedNode::snapshot).collect();
+        let config = SessionConfig::presign(
+            &params,
+            key_id(&x),
+            0,
+            IdRange::exact(1),
+            root,
+            4,
+            100,
+            2,
+            3,
+            5,
+        );
+        let intents: Vec<_> = messages
+            .iter()
+            .map(|message| {
+                SignIntent::new(
+                    &x,
+                    0,
+                    root,
+                    1,
+                    config.sid(),
+                    message.to_vec(),
+                    committee.clone(),
+                    &presigs[0],
+                )
+                .unwrap()
+            })
+            .collect();
+        let signed = intents
+            .iter()
+            .map(|intent| {
+                let coordinator = SignIntent::coordinator(&committee, intent.id).unwrap();
+                SignedIntent::sign(intent.clone(), &transport_keys[coordinator - 1])
+            })
+            .collect();
+        let mut nodes = nodes;
+        for (index, record) in presigs.into_iter().enumerate() {
+            nodes[index].admit_session(config.clone(), 0).unwrap();
+            nodes[index].complete_presign(&config, &x, record).unwrap();
+        }
+        Self {
+            params,
+            x,
+            nodes,
+            transport_keys,
+            intents,
+            signed,
+            initial_snapshots,
+        }
+    }
+
+    fn collect_and_distribute(&mut self, index: usize) -> Option<Certificate> {
+        let intent = self.intents[index].clone();
+        let acks: Vec<_> = self
+            .nodes
+            .iter_mut()
+            .map(|node| node.receive_intent(&self.signed[index], 0).unwrap())
+            .collect();
+        for node in &mut self.nodes {
+            for ack in &acks {
+                node.receive_ack(ack.clone());
+            }
+        }
+        self.nodes[0].certificate_for(&intent)
+    }
+}
+
+#[test]
+fn certified_full_arc_and_non_vacuity() {
+    let mut fixture = Fixture::new(3, 2, 1, &[b"certified remediation signing"]);
+    assert!(fixture.nodes[0]
+        .certificate_for(&fixture.intents[0])
+        .is_none());
+    let certificate = fixture.collect_and_distribute(0).expect("q=3 certificate");
+    let mut shares = Vec::new();
+    for node in &mut fixture.nodes[..2] {
+        shares.push(
+            node.release(&fixture.intents[0], &certificate, 0, |_| true)
+                .unwrap(),
+        );
+        assert!(node.is_released(key_id(&fixture.x), 1));
+        assert!(!node.has_live(key_id(&fixture.x), 1));
+    }
+    let signature = fixture.nodes[0]
+        .verify_and_combine(&fixture.intents[0], &shares)
+        .unwrap();
+    assert!(!bool::from(signature.s().is_high()));
+}
+
+#[test]
+fn certificate_rejects_below_quorum_duplicates_and_mixed_intents() {
+    let mut fixture = Fixture::new(3, 2, 2, &[b"one", b"two"]);
+    let ack0 = fixture.nodes[0]
+        .receive_intent(&fixture.signed[0], 0)
+        .unwrap();
+    let ack1 = fixture.nodes[1]
+        .receive_intent(&fixture.signed[0], 0)
+        .unwrap();
+    let below = Certificate {
+        acks: vec![ack0.clone(), ack1.clone()],
+    };
+    assert!(fixture.nodes[0]
+        .release(&fixture.intents[0], &below, 0, |_| true)
+        .is_err());
+    let byz = SignedAck::sign(&fixture.intents[0], 3, &fixture.transport_keys[2]);
+    let duplicate = Certificate {
+        acks: vec![ack0, ack1, byz.clone(), byz],
+    };
+    assert!(!duplicate.verify(
+        &fixture.intents[0],
+        &fixture.params,
+        fixture.nodes[0].committee(),
+        fixture.nodes[0].registry(),
+    ));
+    let wrong = SignedAck::sign(&fixture.intents[1], 3, &fixture.transport_keys[2]);
+    assert!(wrong.verify(fixture.nodes[0].registry()));
+    assert!(!wrong.matches(&fixture.intents[0]));
+}
+
+#[test]
+fn original_cross_message_attack_has_no_second_certificate() {
+    for (n, t, seed) in [(3, 2, 3), (5, 3, 4), (7, 4, 5)] {
+        let mut fixture = Fixture::new(n, t, seed, &[b"message A", b"message B"]);
+        let ack_a = fixture.nodes[0]
+            .receive_intent(&fixture.signed[0], 0)
+            .unwrap();
+        let ack_b = fixture.nodes[1]
+            .receive_intent(&fixture.signed[1], 0)
+            .unwrap();
+        let mut cert_a = vec![ack_a];
+        for i in n - (t - 1) + 1..=n {
+            cert_a.push(SignedAck::sign(
+                &fixture.intents[0],
+                i,
+                &fixture.transport_keys[i - 1],
+            ));
+        }
+        for ack in &cert_a {
+            fixture.nodes[0].receive_ack(ack.clone());
+        }
+        let mut cert_b = vec![ack_b.clone()];
+        for i in n - (t - 1) + 1..=n {
+            cert_b.push(SignedAck::sign(
+                &fixture.intents[1],
+                i,
+                &fixture.transport_keys[i - 1],
+            ));
+        }
+        for ack in &cert_b {
+            fixture.nodes[1].receive_ack(ack.clone());
+        }
+        assert!(fixture.nodes[0]
+            .certificate_for(&fixture.intents[0])
+            .is_none());
+        assert!(fixture.nodes[1]
+            .certificate_for(&fixture.intents[1])
+            .is_none());
+        assert_eq!(ack_b.ack.intent_digest, fixture.intents[1].digest());
+    }
+}
+
+#[test]
+fn backup_before_id_cannot_double_acknowledge() {
+    let mut fixture = Fixture::new(5, 3, 6, &[b"D", b"D prime"]);
+    let d = fixture.intents[0].clone();
+    let d_prime = fixture.intents[1].clone();
+    let r_ack = fixture.nodes[0]
+        .receive_intent(&fixture.signed[0], 0)
+        .unwrap();
+    let a_ack = fixture.nodes[2]
+        .receive_intent(&fixture.signed[0], 0)
+        .unwrap();
+    let mut events_a = vec![r_ack, a_ack];
+    for i in [4, 5] {
+        events_a.push(SignedAck::sign(&d, i, &fixture.transport_keys[i - 1]));
+    }
+    for ack in &events_a {
+        fixture.nodes[2].receive_ack(ack.clone());
+    }
+    let cert = fixture.nodes[2].certificate_for(&d).unwrap();
+    fixture.nodes[2].release(&d, &cert, 0, |_| true).unwrap();
+
+    let restored = fixture.initial_snapshots[0].clone();
+    let r = std::mem::replace(
+        &mut fixture.nodes[0],
+        Fixture::new(5, 3, 6, &[b"unused"]).nodes.remove(0),
+    );
+    fixture.nodes[0] = r.rollback(restored);
+    assert!(fixture.nodes[0]
+        .receive_intent(&fixture.signed[1], 1)
+        .is_none());
+    let b_ack = fixture.nodes[1]
+        .receive_intent(&fixture.signed[1], 1)
+        .unwrap();
+    let mut events_b = vec![b_ack];
+    for i in [4, 5] {
+        events_b.push(SignedAck::sign(&d_prime, i, &fixture.transport_keys[i - 1]));
+    }
+    for ack in &events_b {
+        fixture.nodes[1].receive_ack(ack.clone());
+    }
+    assert!(fixture.nodes[1].certificate_for(&d_prime).is_none());
+    assert!(fixture.nodes[1].has_live(key_id(&fixture.x), 1));
+    assert_eq!(
+        fixture.nodes[1].acknowledged(key_id(&fixture.x), 1),
+        Some(d_prime.digest())
+    );
+}
+
+#[test]
+fn only_coordinator_signature_can_burn_invalid_intent() {
+    let mut fixture = Fixture::new(3, 2, 7, &[b"intent"]);
+    let mut invalid = fixture.intents[0].clone();
+    invalid.epoch = 1;
+    let noncoordinator = SignedIntent::sign(invalid.clone(), &fixture.transport_keys[0]);
+    assert!(fixture.nodes[0]
+        .receive_intent(&noncoordinator, 0)
+        .is_none());
+    assert!(fixture.nodes[0].has_live(key_id(&fixture.x), 1));
+    let coordinator = SignedIntent::sign(invalid, &fixture.transport_keys[1]);
+    assert!(fixture.nodes[0].receive_intent(&coordinator, 0).is_none());
+    assert!(!fixture.nodes[0].has_live(key_id(&fixture.x), 1));
+}
+
+#[test]
+fn refresh_ttl_and_authorization_fail_closed() {
+    let mut fixture = Fixture::new(3, 2, 8, &[b"authorized", b"after refresh"]);
+    let certificate = fixture.collect_and_distribute(0).unwrap();
+    assert!(matches!(
+        fixture.nodes[0].release(&fixture.intents[0], &certificate, 0, |_| false),
+        Err(RemediationError::Unauthorized)
+    ));
+    fixture.nodes[0].expire(9);
+    assert!(fixture.nodes[0].has_live(key_id(&fixture.x), 1));
+    fixture.nodes[0].expire(10);
+    assert!(!fixture.nodes[0].has_live(key_id(&fixture.x), 1));
+
+    let ack = fixture.nodes[1].acknowledged(key_id(&fixture.x), 1);
+    assert_eq!(ack, Some(fixture.intents[0].digest()));
+    fixture.nodes[1].refresh(1);
+    assert!(!fixture.nodes[1].has_live(key_id(&fixture.x), 1));
+    assert!(fixture.nodes[1]
+        .receive_intent(&fixture.signed[1], 1)
+        .is_none());
+}
+
+#[test]
+fn wrong_share_is_rejected_against_own_public_context() {
+    let mut fixture = Fixture::new(3, 2, 9, &[b"point checked"]);
+    let certificate = fixture.collect_and_distribute(0).unwrap();
+    let mut shares = Vec::new();
+    for node in &mut fixture.nodes[..2] {
+        shares.push(
+            node.release(&fixture.intents[0], &certificate, 0, |_| true)
+                .unwrap(),
+        );
+    }
+    shares[1].share.s += k256::Scalar::ONE;
+    assert_eq!(
+        fixture.nodes[0].verify_and_combine(&fixture.intents[0], &shares),
+        Err(RemediationError::InvalidShare(2))
+    );
+}
+
+fn ds_chain(slot: SlotId, payload: &[u8], signers: &[PartyId], keys: &[SigningKey]) -> Chain {
+    let mut chain = Chain::initial(slot, payload.to_vec(), &keys[signers[0] - 1]).unwrap();
+    for signer in &signers[1..] {
+        chain = chain
+            .extend(*signer, &keys[*signer - 1], signers.len())
+            .unwrap();
+    }
+    chain
+}
+
+fn ds_slot(
+    sid: u8,
+    sender: PartyId,
+    self_id: PartyId,
+    n: usize,
+    t: usize,
+    origin: u64,
+    w: u64,
+) -> (DolevStrongSlot, BTreeMap<PartyId, VerifyingKey>) {
+    let (_, registry) = registry_for(n, 44);
+    let slot = SlotId {
+        sid: [sid; 32],
+        protocol_round: 1,
+        slot_id: 0,
+        designated_sender: sender,
+    };
+    (
+        DolevStrongSlot::new(slot, self_id, (1..=n).collect(), t, origin, w).unwrap(),
+        registry,
+    )
+}
+
+fn assert_t1_boundary(t: usize) {
+    let n = 2 * t - 1;
+    let sigma = 2;
+    let d = 3;
+    let w = sigma + d;
+    let (keys, _) = registry_for(n, 44);
+    let slot = SlotId {
+        sid: [77; 32],
+        protocol_round: 1,
+        slot_id: 0,
+        designated_sender: 1,
+    };
+    let chain = Chain::initial(slot.clone(), b"boundary".to_vec(), &keys[0]).unwrap();
+    let (mut p, registry) = ds_slot(77, 1, 2, n, t, 100 + sigma, w);
+    let (mut q, _) = ds_slot(77, 1, 3, n, t, 100, w);
+    let relay = p
+        .receive(100 + sigma + w - 1, chain, &registry, &keys[1])
+        .unwrap();
+    assert_eq!(relay.len(), 1);
+    assert_eq!(relay[0].signers.len(), 2);
+    q.receive(
+        100 + sigma + w - 1 + d,
+        relay[0].clone(),
+        &registry,
+        &keys[2],
+    )
+    .unwrap();
+    assert_eq!(
+        p.decide(100 + sigma + t as u64 * w),
+        Some(BroadcastOutcome::Value(b"boundary".to_vec()))
+    );
+    assert_eq!(
+        q.decide(100 + t as u64 * w),
+        Some(BroadcastOutcome::Value(b"boundary".to_vec()))
+    );
+}
+
+#[test]
+fn t1_boundary_holds_at_t3_and_t4() {
+    assert_t1_boundary(3);
+    assert_t1_boundary(4);
+}
+
+#[test]
+fn t1_mutation_with_short_window_splits() {
+    let t = 3;
+    let n = 5;
+    let w = 4; // mutation: W < σ+d
+    let (keys, _) = registry_for(n, 44);
+    let slot = SlotId {
+        sid: [78; 32],
+        protocol_round: 1,
+        slot_id: 0,
+        designated_sender: 1,
+    };
+    let chain = Chain::initial(slot, b"mutation".to_vec(), &keys[0]).unwrap();
+    let (mut p, registry) = ds_slot(78, 1, 2, n, t, 102, w);
+    let (mut q, _) = ds_slot(78, 1, 3, n, t, 100, w);
+    let relay = p
+        .receive(105, chain, &registry, &keys[1])
+        .unwrap()
+        .remove(0);
+    assert!(q.receive(108, relay, &registry, &keys[2]).is_err());
+    assert_eq!(
+        p.decide(114),
+        Some(BroadcastOutcome::Value(b"mutation".to_vec()))
+    );
+    assert_eq!(q.decide(112), Some(BroadcastOutcome::Bottom));
+}
+
+#[test]
+fn silent_sender_full_length_and_candidate_cap() {
+    let t = 3;
+    let n = 5;
+    let (keys, _) = registry_for(n, 44);
+    let (mut silent, registry) = ds_slot(79, 1, 2, n, t, 100, 5);
+    assert_eq!(silent.decide(114), None);
+    assert_eq!(silent.decide(115), Some(BroadcastOutcome::Bottom));
+
+    let slot = SlotId {
+        sid: [80; 32],
+        protocol_round: 1,
+        slot_id: 0,
+        designated_sender: 1,
+    };
+    let full = ds_chain(slot.clone(), b"full", &[1, 2, 3], &keys);
+    let (mut early, _) = ds_slot(80, 1, 4, n, t, 100, 5);
+    early.receive(99, full, &registry, &keys[3]).unwrap();
+    assert!(early.open(&keys[3]).unwrap().is_empty());
+    assert_eq!(early.retained_count(), 1);
+
+    let (mut flood, _) = ds_slot(81, 1, 2, n, t, 100, 5);
+    for value in [b"a".as_slice(), b"b", b"c"] {
+        let chain = Chain::initial(
+            SlotId {
+                sid: [81; 32],
+                protocol_round: 1,
+                slot_id: 0,
+                designated_sender: 1,
+            },
+            value.to_vec(),
+            &keys[0],
+        )
+        .unwrap();
+        flood.receive(100, chain, &registry, &keys[1]).unwrap();
+    }
+    assert_eq!(flood.retained_count(), 2);
+    assert_eq!(flood.decide(115), Some(BroadcastOutcome::Bottom));
+}
+
+#[test]
+fn private_deadline_complaint_and_fixed_empty_rounds() {
+    let params = Params::new(3, 2).unwrap();
+    let (keys, registry) = registry_for(3, 90);
+    let x = [7; 33];
+    let root = compute_committee_root(&params.parties(), &registry).unwrap();
+    let config = SessionConfig::presign(&params, x, 0, IdRange::exact(4), root, 4, 100, 2, 3, 5);
+    let mut slot = PrivateSlot::new(&config, 1, 1, 2).unwrap();
+    let early = PrivateMessage::sign(config.sid(), 1, 1, 2, b"share".to_vec(), &keys[0]);
+    assert!(slot.receive(90, &early, &registry[&1]));
+    assert_eq!(slot.outcome(0), PrivateOutcome::Accepted(b"share".to_vec()));
+
+    let mut missing = PrivateSlot::new(&config, 1, 1, 2).unwrap();
+    assert_eq!(missing.outcome(104), PrivateOutcome::Pending);
+    assert_eq!(missing.outcome(105), PrivateOutcome::Missing);
+    assert!(missing.complaint_required(105));
+    let late = PrivateMessage::sign(config.sid(), 1, 1, 2, b"late".to_vec(), &keys[0]);
+    assert!(!missing.receive(105, &late, &registry[&1]));
+
+    let schedule = VssSchedule { commit_round: 1 };
+    assert_eq!(schedule.reveal_round(), 2);
+    assert_eq!(schedule.complaint_round(), 3);
+    assert_eq!(schedule.defense_round(), 4);
+    assert!(!NO_COMPLAINT.is_empty());
+    assert!(!NO_DEFENSE.is_empty());
+    assert_eq!(config.next_origin_after_decision(1), Some(100 + 2 * 5 + 5));
+    assert_ne!(
+        config.sid(),
+        SessionConfig {
+            start_time: 101,
+            ..config
+        }
+        .sid()
+    );
+}

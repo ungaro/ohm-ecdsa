@@ -1,7 +1,8 @@
 # Normative Remediation State Machines — Draft for Review
 
-**Status:** revision-7 design companion; proposed only, with no protocol
-implementation or global security theorem. This document makes the transitions in
+**Status:** revision-7 design companion; an isolated reference implementation
+exists in `remediation/`, with no mesh integration, production store, or global
+security theorem. This document makes the transitions in
 [`C1-H1.md`](./C1-H1.md) explicit. It does not lift the repository's UNSOUND
 status and does not repair H-2 complaint framing, C2/C5, packed mode, or other
 withdrawn claims.

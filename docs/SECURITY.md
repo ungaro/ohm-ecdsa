@@ -98,15 +98,20 @@ of the system depends:
   rounds. Its timing bound is explicitly a **key-safety assumption** for P1–P4.
   Secret presignatures are memory-only; running-machine rollback is excluded.
   Evidence for review is in [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md),
-  `formal/OhmEcdsa/IntentSafety.lean`, and `formal/OhmEcdsa/IntentSystem.lean`;
-  none upgrades the security status.
+  `formal/OhmEcdsa/IntentSafety.lean`, `formal/OhmEcdsa/IntentSystem.lean`, and
+  the isolated [`../remediation/README.md`](../remediation/README.md) reference
+  implementation; none upgrades the security status.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
 proof must be rebuilt with the actual auxiliary view, or the construction must
-change to make that view simulatable. Packed mode, complaint evidence, blame
-tokens, storage lifecycle, and medium/low implementation findings follow only
-after that model repair.
+change to make that view simulatable. The candidate now under preparation for
+review is [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
+proof-carrying `OpenPower`, Pedersen product proofs, and a simulator that never
+learns the external key or nonce. Its Lean module checks algebraic equations
+only. This is not a completed reduction or a security-status upgrade. Packed
+mode, complaint evidence, blame tokens, storage lifecycle, and medium/low
+implementation findings follow only after that model repair.
 
 ## 5. Disclosure policy
 

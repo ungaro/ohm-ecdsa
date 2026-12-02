@@ -506,6 +506,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ohm-ecdsa-remediation"
+version = "0.1.0"
+dependencies = [
+ "k256",
+ "ohm-ecdsa",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "oid-registry"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
