@@ -242,12 +242,13 @@ theorem certified_states_intents_unique
     (hC₁ : acknowledgementQuorum committee.card f ≤ C₁.card)
     (hC₂ : acknowledgementQuorum committee.card f ≤ C₂.card)
     (hcorrupt : corrupt.card ≤ f)
-    (hack₁ : ∀ i ∈ C₁, (states i).acked = some intent₁)
-    (hack₂ : ∀ i ∈ C₂, (states i).acked = some intent₂) :
+    (hack₁ : ∀ i ∈ C₁, i ∉ corrupt → (states i).acked = some intent₁)
+    (hack₂ : ∀ i ∈ C₂, i ∉ corrupt → (states i).acked = some intent₂) :
     intent₁ = intent₂ := by
-  apply certified_intents_unique (fun i intent => (states i).acked = some intent)
-    hC₁sub hC₂sub hC₁ hC₂ hcorrupt hack₁ hack₂
-  intro i _ a b ha hb
+  obtain ⟨i, hi₁, hi₂, hiHonest⟩ :=
+    certificates_share_honest hC₁sub hC₂sub hC₁ hC₂ hcorrupt
+  have ha := hack₁ i hi₁ hiHonest
+  have hb := hack₂ i hi₂ hiHonest
   rw [ha] at hb
   exact Option.some.inj hb
 

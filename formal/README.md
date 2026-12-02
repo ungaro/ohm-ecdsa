@@ -147,18 +147,32 @@ Lake manifests are committed.
   - `restartCommittee_eq_some_iff` / `restartCommittee_zero_slack`: successful
     restart returns exactly the unblamed survivors at unchanged `T`; zero-slack
     expulsion is refused.
-- `OhmEcdsa/IntentSafety.lean` (revision-6 remediation, invariants I1–I5)
+- `OhmEcdsa/IntentSafety.lean` (local remediation invariants I1–I4)
   - `acknowledgementQuorum_intersection` / `certificates_share_honest`: two
     `q = ⌊(n+f)/2⌋+1` certificates share an honest signer.
   - `certified_intents_unique` / `certified_states_intents_unique`: persistent
-    honest acknowledgement uniqueness makes two certificates agree on the intent.
+    honest acknowledgement uniqueness makes two certificates agree on the intent;
+    the latter constrains only honest certificate members and uses their shared
+    honest signer explicitly.
   - `signingTrace_ack_stable` / `signingTrace_released_stable`: acknowledgement
-    and release choices remain fixed under finite valid traces.
+    and release choices remain fixed under finite valid traces without rollback.
   - `acknowledge_requires_live`: acknowledgement requires positive current-
     process live provenance and record/intent matching.
   - `signingTrace_releaseSafe`: every release has the matching acknowledgement
     and burn; `signingTrace_retired`: process-start retirement prevents new
     acknowledgement or release for old state.
+- `OhmEcdsa/IntentSystem.lean` (event-sourced system model, I5)
+  - `IntentNodeState` carries append-only acknowledgement/release histories;
+    `HonestLocalStep.rollback` clears live/persistent fields and retires the id
+    without deleting history.
+  - `CertifiedBy` requires `q` distinct signers with actual acknowledgement
+    events; Byzantine nodes may append arbitrary events, while honest nodes use
+    guarded per-node traces.
+  - `intentSystemTrace_nodeSafe` / `intentSystemTrace_releaseCertified`: finite
+    interleavings preserve honest history safety and certificate persistence.
+  - `honest_two_release_intents_unique`: two honest release events at arbitrary
+    times have the same intent, closing the abstract I5 theorem under the model's
+    non-rewound-machine and signature-authenticity assumptions.
 - `OhmEcdsa/RobustTriples.lean` (SPEC §7.2, §10.4)
   - `robust_triple_factory_correct`: accepted shares reconstruct every dealer's
     committed re-sharing everywhere, and the filtered factory still outputs a
@@ -248,10 +262,13 @@ evidence, or blame-token soundness. The triple theorem treats product-proof
 bindings as explicit hypotheses; DLEQ completeness is checked, but
 proof-of-knowledge extraction, zero knowledge, and Fiat–Shamir soundness are
 not. The record/restart model does not establish Rust storage atomicity,
-durability, or crash recovery. `IntentSafety` additionally assumes unforgeable
-signatures and continuous non-rewound execution; it proves abstract certificate
-and trace invariants, not Rust networking/storage conformance, snapshot safety,
-P1–P4 split-view privacy, or the scheduled Dolev–Strong theorem.
+durability, or crash recovery. `IntentSafety` and `IntentSystem` assume
+authentic acknowledgement signatures and continuous non-rewound execution;
+`IntentSystem` models disk rollback as history-preserving retirement. They prove
+abstract certificate and trace invariants, not Rust networking/storage
+conformance, snapshot/clone safety, P1–P4 split-view privacy, or the scheduled
+Dolev–Strong theorem. Session-validity and record-uniqueness predicates (I11)
+remain explicit assumptions rather than proved cryptographic facts.
 
 The planned non-curve roadmap and the explicit-curve/low-`s`/subgroup-linkage/
 actual-verification extensions are complete. Whole-curve cyclicity and

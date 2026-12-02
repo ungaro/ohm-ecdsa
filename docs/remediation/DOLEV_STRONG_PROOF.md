@@ -2,7 +2,7 @@
 
 **Status:** proof draft for external review, not yet independently accepted or
 mechanized. This adapts the standard authenticated Dolev–Strong argument to the
-revision-6 schedule in [`C1-H1.md`](./C1-H1.md) and
+revision-7 schedule in [`C1-H1.md`](./C1-H1.md) and
 [`STATE_MACHINES.md`](./STATE_MACHINES.md). It applies only to scheduled offline
 DKG/presign broadcasts, not to direct online signing.
 
@@ -26,10 +26,11 @@ Fix one configured broadcast slot in protocol round `k`.
   signers, valid signatures, canonical encoding, and length at most `T`. At local
   Dolev–Strong round `r`, its length must be at least `r`. A previously unseen
   candidate's chain may not already contain the receiver.
-- An honest party retains and immediately relays its first two distinct accepted
-  candidates, appending one signature to each. It signs one candidate at most
-  once. Valid chains arriving before the local origin are buffered and treated as
-  round-1 arrivals.
+- An honest party retains its first two distinct accepted candidates. If the
+  incoming chain length is `< T`, it immediately relays after appending one
+  signature; if the incoming length is already `T`, it retains without relaying.
+  It signs one candidate at most once. Valid chains arriving before the local
+  origin are buffered and treated as round-1 arrivals.
 - At local `O_k+T·W`, the party outputs the unique retained candidate, or `⊥` if
   it retains zero or two candidates. A common public validity predicate may map a
   unique candidate to `⊥`. There is no early return.
@@ -64,8 +65,8 @@ signed candidate. Validity follows once agreement is established.
 ### Lemma 2 — relay progress
 
 Suppose honest `p` accepts candidate `v` in local round `r < T`, in a chain of
-length at least `r`. It immediately appends its signature and relays a valid chain
-of length at least `r+1`.
+length `L` with `r ≤ L < T`. It immediately appends its signature and relays a
+valid chain of length `L+1 ≤ T`.
 
 Acceptance in round `r` occurs by `O_p+r·W`. Any honest `q` accepts the relay by
 
@@ -80,10 +81,10 @@ no later than local round `r+1`; an earlier arrival is also accepted because the
 chain length is at least the current round. The two-candidate cap cannot suppress
 this relay when `v` is one of `p`'s first two candidates.
 
-### Lemma 3 — final-round chains have an earlier honest acceptance
+### Lemma 3 — every accepted full-length chain has an earlier honest acceptance
 
-Suppose an honest receiver accepts candidate `v` for the first time in final round
-`T`. Its chain has length `T = f+1`, so it contains an honest signer `h`.
+Suppose an honest receiver accepts candidate `v` with a chain of length
+`T = f+1` in **any** round. The chain contains an honest signer `h`.
 
 Let `h` occupy position `ℓ` in that chain. For `T = 1`, there are no Byzantine
 parties and Lemma 1 is already sufficient; now take `T ≥ 2`. If `ℓ = 1`, then `h`
@@ -94,9 +95,9 @@ round. Otherwise, before appending its signature, `h` accepted a chain of length
 length-`T−1` chain had to arrive before `h`'s final round; otherwise the length
 rule would reject it.
 
-Thus `h` accepted `v` before the final round and immediately relayed it. The
-receiver-not-in-chain rule prevents the final receiver from being the supposedly
-earlier honest signer.
+Thus `h` accepted `v` before the final round with a shorter chain and relayed it
+under Lemma 2. The receiver-not-in-chain rule prevents the final receiver from
+being the supposedly earlier honest signer.
 
 ## 3. Agreement proof
 
@@ -107,11 +108,13 @@ its final decision.
 
 Let `v` be honestly accepted by `p`.
 
-- If `p` first accepted `v` before round `T`, Lemma 2 propagates it to every honest
-  party by the next round.
-- If `p` first accepted `v` in round `T`, Lemma 3 supplies an honest signer who had
-  accepted `v` before round `T`, and Lemma 2 propagates that earlier relay to every
-  honest party.
+- If `p`'s accepted chain has length `< T`, acceptance must have occurred before
+  the final round (the length rule rejects such a chain in round `T`), so Lemma 2
+  propagates it to every honest party by the next round.
+- If `p`'s accepted chain already has length `T`, Lemma 3 supplies an honest
+  signer who accepted a shorter chain before round `T`, whether `p` accepted early
+  or in the final round. Lemma 2 propagates that signer's relay to every honest
+  party. The full-length chain itself is not relayed again.
 
 Every honestly accepted candidate is accepted by every online honest party before
 its final deadline. This argument considers only each accepting node's first two

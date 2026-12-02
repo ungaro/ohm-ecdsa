@@ -18,10 +18,12 @@
    the [R-1–R-8](./reviews/2026-12-02-c1-h1-design-review.md),
    [S-1–S-6](./reviews/2026-12-02-c1-h1-design-review-2.md),
    [T-1–T-6](./reviews/2026-12-02-c1-h1-design-review-3.md),
-   [U-1/U-2](./reviews/2026-12-02-c1-h1-design-review-4.md), and
-   [V-1–V-4](./reviews/2026-12-02-c1-h1-design-review-5.md) reviews. Evidence:
-   [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) and
-   [`../formal/OhmEcdsa/IntentSafety.lean`](../formal/OhmEcdsa/IntentSafety.lean).
+   [U-1/U-2](./reviews/2026-12-02-c1-h1-design-review-4.md),
+   [V-1–V-4](./reviews/2026-12-02-c1-h1-design-review-5.md), and
+   [W-1–W-4](./reviews/2026-12-02-c1-h1-design-review-6.md) reviews. Evidence:
+   [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md),
+   [`../formal/OhmEcdsa/IntentSafety.lean`](../formal/OhmEcdsa/IntentSafety.lean), and
+   [`../formal/OhmEcdsa/IntentSystem.lean`](../formal/OhmEcdsa/IntentSystem.lean).
 5. **Historical threat model and protocol:** [`THREATMODEL.md`](./THREATMODEL.md)
    and [`../SPEC.md`](../SPEC.md). Read their withdrawal notices; the legacy
    flows are not deployment instructions.
@@ -89,13 +91,14 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 
 ## 4. Active review questions
 
-1. Do `formal/OhmEcdsa/IntentSafety.lean` and its axiom audit establish exactly
-   the abstract I1–I5 invariants, with signature unforgeability, durable-state
-   conformance, and continuous non-rewound execution left explicit?
+1. Do `formal/OhmEcdsa/IntentSafety.lean` and `IntentSystem.lean` establish the
+   local I1–I4 invariants and the event-sourced two-release I5 theorem without
+   constraining Byzantine histories, with rollback, signature authenticity, and
+   continuous non-rewound execution left explicit?
 2. Does [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md)
    prove agreement, validity, and termination for the exact arithmetic-origin,
-   preparation-gap, early-buffering, two-candidate schedule, including the
-   final-round honest-signer argument?
+   preparation-gap, early-buffering, two-candidate schedule, including full-length
+   chains accepted early and the earlier-honest-signer argument?
 3. Can split-view privacy for P1–P4 be proved, or must every offline theorem
    retain the timing bound as a key-safety assumption?
 4. Which construction/proof route handles the actual Feldman auxiliary view:
@@ -146,7 +149,8 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-c1-h1-design-review-3.md`](./reviews/2026-12-02-c1-h1-design-review-3.md) — conditional signing assessment and T-1–T-6 review of revision 3.
 - [`reviews/2026-12-02-c1-h1-design-review-4.md`](./reviews/2026-12-02-c1-h1-design-review-4.md) — conditional assessment and U-1/U-2 review of revision 4.
 - [`reviews/2026-12-02-c1-h1-design-review-5.md`](./reviews/2026-12-02-c1-h1-design-review-5.md) — conditional assessment and V-1–V-4 review of revision 5.
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 6 asynchronous online-signing and scheduled offline-broadcast repair.
+- [`reviews/2026-12-02-c1-h1-design-review-6.md`](./reviews/2026-12-02-c1-h1-design-review-6.md) — executed Lean checks and W-1–W-4 review of revision 6.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 7 asynchronous online-signing and scheduled offline-broadcast repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security

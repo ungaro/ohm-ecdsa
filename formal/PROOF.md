@@ -61,7 +61,7 @@ acceptance and ECDSA verification there. The exponent/subgroup equivalence is
 also proved scalar-linear. Whole-curve cardinality, cofactor, and cyclicity are
 not proved.
 
-All 130 principal exported theorems are covered by `Audit.lean`. The audit
+All 144 principal exported theorems are covered by `Audit.lean`. The audit
 reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 `Quot.sound`); there are no `sorry` placeholders, project-defined axioms, or
 `native_decide` proofs.
@@ -86,7 +86,8 @@ reports only Lean's standard logical axioms (`propext`, `Classical.choice`,
 | `OhmEcdsa/Presign.lean` | `BeaverOpening.result_eq`, `nonce_eq_inverse`, `c1_correctness` | Beaver multiplication, nonce inversion, key binding, and their composition into the complete C1 equation |
 | `OhmEcdsa/Tweak.lean` | `tweakedZ_eval_zero`, `additive_tweak_sign_correct` | The local update `z′ = z + τu` signs correctly under the child key `x + τ` |
 | `OhmEcdsa/State.lean` | `consume_accepted_iff`, `runRecord_poisoned`, `restartCommittee_zero_slack` | Only fresh records can be consumed; poisoned ids stay burned; restart preserves survivor ids and refuses zero-slack expulsion |
-| `OhmEcdsa/IntentSafety.lean` | `certificates_share_honest`, `certified_states_intents_unique`, `signingTrace_ack_stable`, `signingTrace_releaseSafe`, `signingTrace_retired` | Revision-6 certificate intersection, persistent acknowledgement/release uniqueness, positive live provenance, release guards, and restart retirement under the abstract transition relation |
+| `OhmEcdsa/IntentSafety.lean` | `certificates_share_honest`, `certified_states_intents_unique`, `signingTrace_ack_stable`, `signingTrace_releaseSafe`, `signingTrace_retired` | Local certificate intersection, honest-only persistent acknowledgement/release uniqueness, positive live provenance, release guards, and restart retirement under the abstract transition relation |
+| `OhmEcdsa/IntentSystem.lean` | `certified_histories_unique`, `intentSystemTrace_nodeSafe`, `intentSystemTrace_releaseCertified`, `honest_two_release_intents_unique` | Append-only per-node event histories, actual q-event certificates, history-preserving rollback, and the two-honest-release I5 theorem over finite system traces |
 | `OhmEcdsa/RobustTriples.lean` | `robust_triple_factory_correct` | Accepted shares reconstruct every committed re-sharing, and the filtered triple factory still outputs a low-degree sharing of `α·β` |
 | `OhmEcdsa/Packed.lean` | `constantPack_eval`, `packed_triple_slot_correct`, `packed_sign_correct` | Constant packs hit every slot; FY degree reduction and signing work at slot points with quorum `T+B−1` |
 | `OhmEcdsa/Ki.lean` | `BeaverOpening.sharing_eval_zero`, `ki_sign_correct` | A fresh online Beaver opening constructs `z = u·x` and composes with the key-free `u` record into a correct signature |
@@ -139,7 +140,7 @@ broader security argument.
 The companion `accepts_signShare_iff` proves the online F6 equation: against
 `A[s] = m·A[u] + r·A[z]`, exactly the correctly computed scalar share passes.
 
-### 4.1 Revision-6 certified-intent state machine
+### 4.1 Revision-7 certified-intent state machines
 
 `OhmEcdsa/IntentSafety.lean` addresses a different invariant family from the
 honest-case C1 algebra above. It models the remediation design's direct signing
@@ -150,7 +151,9 @@ certificates and positive presign provenance:
   shared by two certificates over one fixed committee.
 - `certified_intents_unique` and `certified_states_intents_unique` show that two
   certificates agree on one intent when each honest node has one persistent
-  acknowledgement choice per `(X,id)`.
+  acknowledgement choice per `(X,id)`. The latter constrains only honest
+  certificate members and explicitly uses the honest signer in their
+  intersection; it does not constrain Byzantine nodes' current states.
 - `signingStep_ack_stable` and `signingTrace_ack_stable` prove that no valid
   transition or finite trace changes an acknowledgement. The corresponding
   `released_stable` theorems give at-most-once release.
@@ -163,9 +166,32 @@ certificates and positive presign provenance:
 
 These are kernel-checked properties of an inductive abstract transition
 relation. They assume unforgeable acknowledgement signatures and continuous non-
-rewound execution. They do not prove Rust conformance, actual durable storage,
-snapshot/clone safety, offline scheduled broadcast, P1–P4 split-view privacy, or
-ECDSA unforgeability.
+rewound execution. `IntentSafety` has no rollback transition and is used only
+for the local I1–I4 pieces.
+
+`OhmEcdsa/IntentSystem.lean` supplies the separate event-sourced I5 result:
+
+- `IntentNodeState` contains append-only acknowledgement and release histories.
+  `HonestLocalStep.rollback` clears live/persistent fields and sets `retired`,
+  while retaining those histories. Honest acknowledgement and release are
+  disabled by retirement; Byzantine nodes may append arbitrary events.
+- `CertifiedBy` means that a `q`-sized set of distinct committee signers has
+  actual acknowledgement events for the intent. Honest release requires this
+  predicate, replacing the former opaque `certified` assumption.
+- `intentSystemStep_ack_mono` and `certifiedBy_mono` prove that events and
+  certificates persist under local steps, release, restart, rollback, and
+  arbitrary Byzantine appends.
+- `intentSystemTrace_nodeSafe` and `intentSystemTrace_releaseCertified` preserve
+  honest history safety and release certificates through finite interleavings.
+- `honest_two_release_intents_unique` proves that if honest nodes `j` and `k`
+  release intents `D1` and `D2` at arbitrary points in a valid system trace, then
+  `D1 = D2`. The proof uses the actual certificates and the unique acknowledgement
+  history of their shared honest signer, not a common instantaneous state.
+
+The model excludes running-machine snapshot/clone/fork rewind. It does not prove
+Rust conformance, actual durable storage, offline scheduled broadcast, P1–P4
+split-view privacy, ECDSA unforgeability, or the session/record predicates behind
+I11; those remain explicit assumptions or separate proof obligations.
 
 ## 5. Assurance boundaries by paper claim
 
@@ -318,5 +344,5 @@ conversion, low-`s`, base-point-order, exponent/subgroup-linkage, and actual
 ECDSA-verification extensions. Further formalization would be a new scope:
 whole-curve cardinality/cofactor and cyclicity, computational ROM/AGM/EC-GGM
 reductions, or expansion of the partial Rust$\leftrightarrow$Lean refinement track toward
-full-crate equivalence. The current 130 theorems make those boundaries precise. External
+full-crate equivalence. The current 144 theorems make those boundaries precise. External
 review remains necessary, particularly for the computational proof and G1.

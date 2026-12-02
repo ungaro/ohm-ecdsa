@@ -17,6 +17,7 @@ public import OhmEcdsa.Presign
 public import OhmEcdsa.Tweak
 public import OhmEcdsa.State
 public import OhmEcdsa.IntentSafety
+public import OhmEcdsa.IntentSystem
 public import OhmEcdsa.RobustTriples
 public import OhmEcdsa.Packed
 public import OhmEcdsa.Ki

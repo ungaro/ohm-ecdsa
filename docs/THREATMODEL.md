@@ -105,7 +105,7 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   UNSOUND with reproduced key-recovery attacks. This is not a pending audit
   checkbox: the construction and proof must be repaired and reviewed again.
   §12 remains engineering analysis, not legal advice.
-- **Formalization overreach** — the 130 Lean theorems establish algebraic and
+- **Formalization overreach** — the 144 Lean theorems establish algebraic and
   abstract state-machine properties. The hax/Aeneas bridge adds selected pure
   Rust-kernel conformance results, not full commit–reveal/RNG orchestration,
   network/storage behavior, `k256` internals, or compiled-code equivalence.

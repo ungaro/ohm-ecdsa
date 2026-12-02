@@ -1,7 +1,7 @@
 # Normative Remediation State Machines — Draft for Review
 
-**Status:** revision-6 design companion; proposed only, with no implementation or
-security theorem. This document makes the transitions in
+**Status:** revision-7 design companion; proposed only, with no protocol
+implementation or global security theorem. This document makes the transitions in
 [`C1-H1.md`](./C1-H1.md) explicit. It does not lift the repository's UNSOUND
 status and does not repair H-2 complaint framing, C2/C5, packed mode, or other
 withdrawn claims.
@@ -95,7 +95,10 @@ ADMITTED/ACTIVE ─→ ABORTED                    [any timing/persistence violat
 5. trusted `start_time − now ≥ Δ_lead`;
 6. the heaviest configured payload, including batch DLEQ proofs, has a measured
    preparation bound within `Δ_prep` on the deployment hardware;
-7. all configured state and buffers fit their admission caps.
+7. all configured state and buffers fit their admission caps;
+8. no id in the configured presign `id_range` already occurs in `LivePresign`, a
+   tombstone, acknowledgement/release history, or `RecordBinding`; any overlap
+   refuses the session before new secrets are created.
 
 Otherwise the session is refused before protocol secrets are consumed. Two nodes
 with different configurations derive different sids and cannot exchange accepted
@@ -152,9 +155,11 @@ Rules:
 
 - Before the local origin, valid chains for this configured slot are buffered.
   At the origin, buffered chains are processed as round-1 arrivals.
-- The first two distinct accepted candidates are retained. On accepting either,
-  the node appends its signature immediately and relays to every committee
-  member. It never signs one candidate twice.
+- The first two distinct accepted candidates are retained. On accepting either
+  with incoming length `< T`, the node appends its signature immediately and
+  relays to every committee member. It never signs one candidate twice. An
+  incoming length-`T` chain is retained without relay, since extension would
+  exceed the valid length bound.
 - Later distinct candidates are ignored. Two candidates are sufficient for `⊥`.
 - A longer-than-current-round valid chain is accepted. Early arrival is not a
   reason to reject it.
@@ -399,9 +404,11 @@ existing feature.
 
 ## 7. Invariants for review and formalization
 
-The I1–I5 abstract counterparts are kernel-checked in
-[`../../formal/OhmEcdsa/IntentSafety.lean`](../../formal/OhmEcdsa/IntentSafety.lean)
-and included in `formal/Audit.lean`. The exact scheduled-broadcast argument is
+The I1–I4 abstract counterparts are kernel-checked in
+[`../../formal/OhmEcdsa/IntentSafety.lean`](../../formal/OhmEcdsa/IntentSafety.lean).
+The event-sourced system model and two-release I5 theorem are in
+[`../../formal/OhmEcdsa/IntentSystem.lean`](../../formal/OhmEcdsa/IntentSystem.lean);
+both are included in `formal/Audit.lean`. The exact scheduled-broadcast argument is
 written separately in [`DOLEV_STRONG_PROOF.md`](./DOLEV_STRONG_PROOF.md). These
 artifacts retain every model boundary below; they do not prove Rust conformance.
 
@@ -454,8 +461,9 @@ Before implementation is considered, tests must exercise at least:
   complaints before adjudicated aborts, silent broadcast senders, empty
   complaints, empty defenses, and wrong-sid replay;
 - non-coordinator invalid/mismatched intents causing no burn, coordinator-signed
-  versions burning and erasing, uncertified `ack_ttl` expiry erasing, and the
-  same record digest under a second id being rejected;
+  versions burning and erasing, uncertified `ack_ttl` expiry erasing, the
+  same record digest under a second id being rejected, and admission overlap
+  with any known id being refused;
 - detected preparation/clock/persistence overruns aborting and erasing partial
   secrets, and P4 split-view transcripts retained for the separate privacy proof;
 - each mutation listed in [`C1-H1.md`](./C1-H1.md) §8.3.

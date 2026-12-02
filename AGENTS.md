@@ -130,10 +130,11 @@ citations accurate when changing code.
   the complete C1 Beaver/presign/sign chain, committee maintenance, DLEQ
   algebra, explicit secp256k1 affine points/conversion, low-`s`, exact
   base-point order, subgroup linkage, and actual x-coordinate ECDSA
-  verification. `OhmEcdsa/IntentSafety.lean` separately checks the revision-6
-  abstract signing-certificate intersection, persistent acknowledgement/release,
-  positive-provenance, and restart-retirement invariants under explicit non-
-  rollback and signature assumptions. `proofs/` contains the hax/Aeneas Rust extraction packages and
+  verification. `OhmEcdsa/IntentSafety.lean` checks local revision-7 signing-
+  certificate and provenance invariants; `OhmEcdsa/IntentSystem.lean` adds
+  append-only per-node event histories, history-preserving rollback, actual
+  q-event certificates, and the two-honest-release uniqueness theorem under
+  explicit non-rollback and signature assumptions. `proofs/` contains the hax/Aeneas Rust extraction packages and
   `proofs/bridge/lean` (Lean 4.35 for the pinned Aeneas revision) directly
   connects the extracted Shamir/VSS, opening, signing, DLEQ, triple T3,
   presign Beaver/nonce, refresh, and re-sharing kernels to the main model.

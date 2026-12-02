@@ -97,8 +97,9 @@ of the system depends:
   preparation gaps, accept-to-accept delay, and fixed P2P/complaint/defense
   rounds. Its timing bound is explicitly a **key-safety assumption** for P1–P4.
   Secret presignatures are memory-only; running-machine rollback is excluded.
-  Evidence for review is in [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md)
-  and `formal/OhmEcdsa/IntentSafety.lean`; neither upgrades the security status.
+  Evidence for review is in [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md),
+  `formal/OhmEcdsa/IntentSafety.lean`, and `formal/OhmEcdsa/IntentSystem.lean`;
+  none upgrades the security status.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
