@@ -83,9 +83,10 @@ not claim to repair C2/C5.
 
 A future status upgrade requires, in order:
 
-1. reviewed C-1/H-1 design with positive current-process presign provenance,
-   `(X,id)`-keyed consumption, asynchronous online certificates, and arithmetic
-   offline origins with `W ≥ σ + d`;
+1. reviewed C-1/H-1 design and normative state machines with positive current-
+   process presign provenance, `(X,id)`-keyed consumption, asynchronous online
+   certificates, arithmetic offline origins with preparation gaps, fixed
+   private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
    split views;

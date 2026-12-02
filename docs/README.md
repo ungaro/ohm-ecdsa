@@ -12,11 +12,13 @@
    [`reviews/2026-12-01-external-review.md`](./reviews/2026-12-01-external-review.md).
 3. **Post-review claim ledger:** [`PROOF_STATUS.md`](./PROOF_STATUS.md). This
    supersedes historical labels elsewhere.
-4. **Active remediation design:** [`remediation/C1-H1.md`](./remediation/C1-H1.md),
-   covering asynchronous online signing and scheduled offline broadcast,
-   together with its [R-1–R-8 review](./reviews/2026-12-02-c1-h1-design-review.md),
-   [S-1–S-6 review](./reviews/2026-12-02-c1-h1-design-review-2.md), and
-   [T-1–T-6 review](./reviews/2026-12-02-c1-h1-design-review-3.md).
+4. **Active remediation design:** [`remediation/C1-H1.md`](./remediation/C1-H1.md)
+   and [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md), covering
+   asynchronous online signing and scheduled offline broadcast, together with
+   the [R-1–R-8](./reviews/2026-12-02-c1-h1-design-review.md),
+   [S-1–S-6](./reviews/2026-12-02-c1-h1-design-review-2.md),
+   [T-1–T-6](./reviews/2026-12-02-c1-h1-design-review-3.md), and
+   [U-1/U-2](./reviews/2026-12-02-c1-h1-design-review-4.md) reviews.
 5. **Historical threat model and protocol:** [`THREATMODEL.md`](./THREATMODEL.md)
    and [`../SPEC.md`](../SPEC.md). Read their withdrawal notices; the legacy
    flows are not deployment instructions.
@@ -64,7 +66,9 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
   commitment redesign.
 - **Offline broadcast and key safety depend on timing.** Scheduled DKG/presign
   rounds use `sid = H(SessionConfig)`, arithmetic origins
-  `O_k = start_time + (k−1)·T·W`, bounded early buffering, and `W ≥ σ + d`.
+  `O_k = start_time + (k−1)·(T·W + Δ_prep)`, bounded early buffering, and
+  `W ≥ σ + d`, where `d` is accept-to-accept and includes relay signing.
+  Private, complaint, and defense slots have fixed schedules and deadlines.
   P1–P4 split-view privacy is unproved, so this is a key-safety assumption.
 - **Online signing-key uniqueness is designed to be asynchronous.** Direct
   signed intents require `q = ⌊(n+f)/2⌋ + 1` durable, at-most-once
@@ -85,8 +89,10 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 1. Does positive in-memory presign provenance, with running-machine
    snapshot/clone/fork rewind explicitly excluded, close the acknowledged
    rollback attacks without pretending policy detects a VM rewind?
-2. Do arithmetic origins, bounded early buffering, exactly `T` rounds, and
-   `W ≥ σ + d` repair the T-1/T-2 schedules at T = 3 and T = 4?
+2. Do the normative state machines correctly implement arithmetic origins with
+   `Δ_prep` gaps, accept-to-accept `d`, bounded early buffering, exactly `T`
+   rounds, and fixed private/complaint/defense deadlines? Is `Δ_prep` measured
+   and enforced for the heaviest batch-DLEQ round?
 3. Can split-view privacy for P1–P4 be proved, or must every offline theorem
    retain the timing bound as a key-safety assumption?
 4. Which construction/proof route handles the actual Feldman auxiliary view:
@@ -135,7 +141,9 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-c1-h1-design-review.md`](./reviews/2026-12-02-c1-h1-design-review.md) — R-1–R-8 review of the first remediation design.
 - [`reviews/2026-12-02-c1-h1-design-review-2.md`](./reviews/2026-12-02-c1-h1-design-review-2.md) — conditional C-1 assessment and S-1–S-6 review of revision 2.
 - [`reviews/2026-12-02-c1-h1-design-review-3.md`](./reviews/2026-12-02-c1-h1-design-review-3.md) — conditional signing assessment and T-1–T-6 review of revision 3.
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 4 asynchronous online-signing and scheduled offline-broadcast repair.
+- [`reviews/2026-12-02-c1-h1-design-review-4.md`](./reviews/2026-12-02-c1-h1-design-review-4.md) — conditional assessment and U-1/U-2 review of revision 4.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 5 asynchronous online-signing and scheduled offline-broadcast repair.
+- [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

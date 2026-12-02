@@ -89,14 +89,14 @@ The following narrower statements are not withdrawn:
 The first design milestone is restricted to the two failures on which the rest
 of the system depends:
 
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — direct asynchronous
-  online signing with positive current-process presign provenance, durable
-  acknowledgement certificates keyed by `(X,id)`, and burn-before-release.
-  Scheduled Dolev–Strong broadcast is confined to DKG/presign. Its `σ + d ≤ W`
-  timing bound is explicitly a **key-safety assumption** for P1–P4, not merely
-  a liveness assumption. Secret presignatures are memory-only; running-machine
-  snapshot/clone/fork rollback is excluded unless external monotonic state is
-  added.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) and
+  [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — direct
+  asynchronous online signing with positive current-process presign provenance,
+  durable acknowledgement certificates keyed by `(X,id)`, and burn-before-
+  release. Scheduled Dolev–Strong broadcast is confined to DKG/presign, with
+  preparation gaps, accept-to-accept delay, and fixed P2P/complaint/defense
+  rounds. Its timing bound is explicitly a **key-safety assumption** for P1–P4.
+  Secret presignatures are memory-only; running-machine rollback is excluded.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic

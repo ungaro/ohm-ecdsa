@@ -24,7 +24,9 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
 - **Timing (former claim invalidated).** Safety is not timing-independent
   under the current acceptor (H-1). The remediation design confines Dolev–Strong
   to scheduled DKG/presign rounds with `sid = H(SessionConfig)`, arithmetic
-  origins, early buffering, and `W ≥ σ + d`. This offline timing bound is an
+  origins separated by `T·W + Δ_prep`, early buffering, and `W ≥ σ + d`, where
+  `d` is accept-to-accept and includes relay signing. P2P, complaint, and defense
+  slots have fixed schedules and deadlines. This offline timing bound is an
   explicit **key-safety assumption** for P1–P4, pending a split-view privacy
   proof. The proposed online signing path sends intents directly and uses
   intersecting durable acknowledgement certificates; its unique-polynomial

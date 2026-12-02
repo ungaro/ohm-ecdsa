@@ -21,10 +21,12 @@ the external break, and the remediation work—not as a usable threshold wallet.
    narrowed claims.
 4. **[C-1/H-1 remediation design](./docs/remediation/C1-H1.md)** — proposed
    asynchronous signing certificates with positive presign provenance, plus
-   scheduled reliable broadcast for offline rounds. Revised after the
-   [R-1–R-8 review](./docs/reviews/2026-12-02-c1-h1-design-review.md),
-   [S-1–S-6 review](./docs/reviews/2026-12-02-c1-h1-design-review-2.md), and
-   [T-1–T-6 review](./docs/reviews/2026-12-02-c1-h1-design-review-3.md).
+   scheduled reliable broadcast for offline rounds. See the
+   [normative state machines](./docs/remediation/STATE_MACHINES.md) and the
+   [R-1–R-8](./docs/reviews/2026-12-02-c1-h1-design-review.md),
+   [S-1–S-6](./docs/reviews/2026-12-02-c1-h1-design-review-2.md),
+   [T-1–T-6](./docs/reviews/2026-12-02-c1-h1-design-review-3.md), and
+   [U-1/U-2](./docs/reviews/2026-12-02-c1-h1-design-review-4.md) reviews.
 5. **[Documentation guide](./docs/README.md)** — historical design, formal
    artifacts, and reproduction commands.
 

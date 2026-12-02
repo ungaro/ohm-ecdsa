@@ -12,8 +12,9 @@ remediation**. External review confirmed key recovery, inconsistent broadcast,
 framing, and invalid proofs. Do not secure assets or present tests/demos as
 security evidence. Read `docs/SECURITY.md`, `docs/PROOF_STATUS.md`, and
 `docs/remediation/C1-H1.md` first; those documents override older claims in this
-guide and the protocol sources. The C-1/H-1 design must be reviewed before any
-protocol implementation resumes.
+guide and the protocol sources. The C-1/H-1 design and its normative companion
+`docs/remediation/STATE_MACHINES.md` must be reviewed before any protocol
+implementation resumes.
 
 The repo is a **two-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking) and the transport
