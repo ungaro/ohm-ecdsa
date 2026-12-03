@@ -104,12 +104,13 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
    chains accepted early and the earlier-honest-signer argument?
 3. Can split-view privacy for P1–P4 be proved, or must every offline theorem
    retain the timing bound as a key-safety assumption?
-4. Can the accepted full-Pedersen plan in
-   [`remediation/C3-H3.md`](./remediation/C3-H3.md) be turned into a complete game
-   sequence with explicit query counts and the stated Theorem-3 reduction?
-5. Does the isolated signed-private-message complaint rule decide every verdict
-   from public evidence without framing accusers, and how should H-4 blame tokens
-   bind the same reveals, commitments, sessions, and envelope slots?
+4. Is the [`C-3/H-3 game sequence`](./remediation/C3-H3-GAMES.md) valid hop by
+   hop: public bad-event checks, global concurrent forking, exact OHM joint
+   distributions, abort/query accounting, and the `Q_X` Theorem-3 reduction?
+5. The isolated signed-private-message complaint rule is confirmed at `9c34f8f`;
+   can it be composed under the explicit CC-1 defense-revelation/timing assumption,
+   and how should H-4 blame tokens bind the same reveals, commitments, sessions,
+   and envelope slots?
 
 These questions follow the confirmed break; they are not assertions that the
 current implementation is safe.
@@ -166,10 +167,13 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-03-aa-remediation-changelog.md`](./reviews/2026-12-03-aa-remediation-changelog.md) — degree checks, defense-based recovery, all-complaints adjudication, transcript binding, and pinned Theorem 3 evidence.
 - [`reviews/2026-12-03-bb1-review.md`](./reviews/2026-12-03-bb1-review.md) — BB-1 private-state complaint-adjudication finding and confirmation that Z-1–Z-4 are closed.
 - [`reviews/2026-12-03-bb1-h2-remediation-changelog.md`](./reviews/2026-12-03-bb1-h2-remediation-changelog.md) — signed private-message evidence, framing-free defense outcomes, and regression evidence.
+- [`reviews/2026-12-03-cc1-review.md`](./reviews/2026-12-03-cc1-review.md) — BB-1/H-2 confirmation and the CC-1 public-defense/timing key-safety consequence.
+- [`reviews/2026-12-03-c3-h3-games-changelog.md`](./reviews/2026-12-03-c3-h3-games-changelog.md) — cover note and review scope for the C-3/H-3 game-sequence/query-accounting proof draft.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 8 asynchronous online-signing, scheduled offline-broadcast, and public complaint-evidence repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
-- [`remediation/C3-H3.md`](./remediation/C3-H3.md) — full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation plan for C-3/H-3; conditionally sound as a plan at `7e62f19`, with responsive Z revisions awaiting review.
+- [`remediation/C3-H3.md`](./remediation/C3-H3.md) — full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation; Z-1–Z-4 are closed at the design level.
+- [`remediation/C3-H3-GAMES.md`](./remediation/C3-H3-GAMES.md) — unreviewed G0–G6 proof draft with public bad events, global concurrent forking, exact `(v,R)`/P4/signing distributions, abort/query accounting, and the assembled candidate bound.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

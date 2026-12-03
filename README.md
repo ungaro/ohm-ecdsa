@@ -34,9 +34,11 @@ the external break, and the remediation work—not as a usable threshold wallet.
    [local intent safety](./formal/OhmEcdsa/IntentSafety.lean), and
    [trace-based two-release safety](./formal/OhmEcdsa/IntentSystem.lean).
 5. **[C-3/H-3 candidate design](./docs/remediation/C3-H3.md)** — a full-Pedersen
-   construction, `OpenPower`/product proofs, and an external-challenge simulation
-   plan. The `7e62f19` plan was judged conditionally sound with Z-1–Z-4
-   obligations; the responsive revisions await review. This is not a completed
+   construction, `OpenPower`/product proofs, and external-challenge simulation.
+   Z-1–Z-4 are closed at the design level. The
+   **[game sequence and query-accounting draft](./docs/remediation/C3-H3-GAMES.md)**
+   now supplies explicit hybrids, joint distributions, forking bounds, and the
+   candidate advantage expression; it awaits review and is not an accepted
    unforgeability proof.
 6. **[Implementation review](./docs/reviews/2026-12-02-remediation-implementation-review.md)**
    and **[Y/Z response changelog](./docs/reviews/2026-12-02-yz-remediation-changelog.md)** —
@@ -48,9 +50,9 @@ the external break, and the remediation work—not as a usable threshold wallet.
    artifacts, and reproduction commands.
 
 The initial freeze left legacy protocol code unchanged. C-1/H-1 now have an
-isolated reference implementation; C-3/H-3 have a candidate design and algebraic
-Lean evidence only. Medium and low findings remain queued behind the
-cryptographic model repair.
+isolated reference implementation; C-3/H-3 have a candidate design, an unreviewed
+game-based proof draft, and algebraic Lean evidence only. Medium and low findings
+remain queued behind the cryptographic model repair.
 
 **Contents:** [Security status](#security-status-external-review) ·
 [Motivation](#motivation-the-patent-situation) ·
@@ -417,7 +419,8 @@ table. Contributions should keep `cargo fmt`, `cargo clippy --workspace
   authorization/record checks.
 * Feldman point checks still reject wrong scalars, but the legacy complaint
   and token protocols do not provide framing-free blame. The isolated
-  signed-private-message evidence candidate awaits independent review.
+  signed-private-message evidence repair is confirmed at `9c34f8f`, subject to
+  the CC-1 defense-revelation/timing assumption.
 * Historical deployment guidance in SPEC §13 and the runbook is frozen.
 
 ## Patent notes

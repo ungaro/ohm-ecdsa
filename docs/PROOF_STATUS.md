@@ -86,7 +86,7 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 | KI storage relaxation / no epoch clear | **REVOKED** (H-5); all pool shares receive key-share-grade protection |
 | Legacy one-round S1 signing | **PROHIBITED** until certified agreed intent, durable at-most-once acknowledgement, and burn-before-release (C-1) |
 | Current echo acceptor | **NOT CONSISTENT** at `n = 2T−1` (H-1) |
-| Legacy core/node complaint arbitration | **FRAMING-FAULTY** (H-2); isolated signed-evidence candidate awaits review |
+| Legacy core/node complaint arbitration | **FRAMING-FAULTY** (H-2); isolated signed-evidence repair confirmed at `9c34f8f`, subject to CC-1 timing assumption |
 | Current blame-token verifier | **FORGEABLE** against an honest dealer (H-4) |
 | HD tweaks and re-randomization | **OUTSIDE ANY THEOREM** (M-8; G1 remains open) |
 | Testnet/frontend demonstrations | **HISTORICAL INTEROPERABILITY ONLY**, not safe signing evidence |
@@ -98,8 +98,10 @@ The next cryptographic candidate is
 [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
 proof-carrying `OpenPower`, Pedersen product proofs, and an external-challenge
 simulation plan. External review assessed it **conditionally sound as a plan**
-with Z-1–Z-4 met at the design level. The actual game sequence and proof remain
-unwritten. It does not claim to repair C2/C5; all C1–C6 rows stay withdrawn.
+with Z-1–Z-4 met at the design level. An unreviewed
+[game-sequence and query-accounting draft](./remediation/C3-H3-GAMES.md) now
+exists, including a candidate advantage expression. It is not an accepted proof
+and does not claim to repair C2/C5; all C1–C6 rows stay withdrawn.
 
 A future status upgrade requires, in order:
 
@@ -118,8 +120,9 @@ A future status upgrade requires, in order:
    separate P1–P4 split-view privacy proof closes it;
 4. a valid C2/C5 strategy using either the actual auxiliary view or hiding
    commitments;
-5. independent review of the isolated signed-private-message complaint-evidence
-   candidate, plus authenticated, session-bound blame tokens;
+5. composition of the reviewed isolated signed-private-message complaint rule
+   under its CC-1 timing assumption, plus authenticated, session-bound blame
+   tokens;
 6. correction of the remaining implementation/model findings;
 7. fresh independent cryptographic review.
 

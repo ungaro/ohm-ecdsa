@@ -58,7 +58,13 @@ broken pre-review flows.
 - Silent/equivocating senders and bad private shares fail without creating live
   provenance. False complaints, including false missing-input claims, resolve
   through valid defenses without blaming either party. This is the isolated BB-1/
-  H-2 candidate repair; the legacy core/node paths remain framing-faulty.
+  H-2 repair confirmed at `9c34f8f`; the legacy core/node paths remain
+  framing-faulty.
+- **CC-1:** a defense publicly reveals the complainant's share. If an honest
+  receiver's private input arrives late, this can give the adversary a `T`-th
+  share and expose the dealer polynomial or joint secret. Adopt-and-continue is
+  therefore explicitly conditional on the offline timing key-safety assumption;
+  defense-triggered presign abort is optional hardening, not current behavior.
 - This is an in-process reference orchestrator, not strict process separation or
   a production network. Its internal payload codec is bounded and canonical, but
   is not a deployed wire interface.
@@ -124,8 +130,9 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   ordering, but there is no fsynced journal; crash persistence is not claimed.
 - **Preparation bounds are configured, not measured.** A deployment must measure
   the heaviest batch-DLEQ round and enforce `Δ_prep`.
-- **Environmental assumptions remain:** honest time source, offline timing bounds,
-  and no snapshot/clone/fork of a running node. At least one honest node retaining
+- **Environmental assumptions remain:** honest time source, offline timing bounds
+  (including the CC-1 defense-revelation mechanism), and no snapshot/clone/fork of
+  a running node. At least one honest node retaining
   an id is required for the per-id rollback argument; collective rollback needs a
   separate per-record/fresh-nonce proof.
 - **All other findings remain open**, including C-3 unforgeability, legacy H-2
@@ -133,8 +140,9 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   isolated evidence rule is a candidate repair, not a global C3 upgrade. The
   C-3/H-3 construction and proof plan in
   [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) is judged
-  conditionally sound as a plan with Z-1–Z-4 met at the design level; the actual
-  game-based proof remains unwritten. No Pedersen protocol code is implemented
+  conditionally sound as a plan with Z-1–Z-4 met at the design level. The
+  [game-sequence draft](../docs/remediation/C3-H3-GAMES.md) supplies the requested
+  proof object but remains unreviewed. No Pedersen protocol code is implemented
   here.
 
 ## Run

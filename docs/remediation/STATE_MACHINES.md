@@ -240,8 +240,8 @@ rule to the agreed complaint broadcast:
 The verdict function receives only agreed complaint/defense values, the session
 configuration, public commitments, and the transport registry. It does not receive
 `private_wire` or any receiver-only original-share classification. This is the
-BB-1/H-2 candidate repair in the isolated profile, not a claim about the legacy
-core/node or the still-open H-4 token format.
+BB-1/H-2 repair confirmed in the isolated profile at `9c34f8f`, subject to I10/
+CC-1; it does not change the legacy core/node or the still-open H-4 token format.
 
 ## 4. Offline session driver
 
@@ -479,9 +479,18 @@ artifacts retain every model boundary below; they do not prove Rust conformance.
   defense slot has a final outcome at its deadline even when silent or empty.
 - **I9 — No schedule drift.** Arithmetic origins do not accumulate decision or
   fsync jitter; early valid chains are buffered.
-- **I10 — Offline key-safety assumption.** No privacy claim survives a violation
-  of the offline timing/time-source assumptions; P1–P4 split-view privacy remains
-  an independent proof obligation.
+- **I10 — Offline key-safety assumption, including defense revelation (CC-1).**
+  No privacy claim survives a violation of the offline timing/time-source
+  assumptions; P1–P4 split-view privacy remains an independent proof obligation.
+  A valid defense publicly reveals the dealer's share for the complaining
+  receiver. If an honest receiver merely misses an honest dealer's private message
+  because timing fails, the adversary can combine that published share with its
+  own `T−1` shares and reconstruct that dealer's polynomial. Delaying every honest
+  dealer to the same honest receiver exposes the joint secret—`x`, `u`, or the
+  `β′` masking `x` in P4—and adopt-and-continue can then proceed with that secret
+  exposed. The reference retains adopt-and-continue only under the stated timing
+  assumption. Aborting every presign session that needs a defense is an available
+  fail-safe hardening rule, but is not the behavior specified or tested here.
 - **I11 — Record identity.** Session-bound digest generation and
   `RecordBinding` give an honest node exactly one id for each record digest.
 - **I12 — Secret erasure.** Secrets are erased after share computation and on

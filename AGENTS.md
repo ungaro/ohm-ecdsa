@@ -14,11 +14,16 @@ security evidence. Read `docs/SECURITY.md`, `docs/PROOF_STATUS.md`, and
 `docs/remediation/C1-H1.md` first; those documents override older claims in this
 guide and the protocol sources. The revision-8 C-1/H-1 design and normative
 `docs/remediation/STATE_MACHINES.md` have an isolated reference implementation,
-including publicly decidable signed-private-share complaint evidence (BB-1/H-2).
+including publicly decidable signed-private-share complaint evidence (BB-1/H-2),
+confirmed at `9c34f8f`. CC-1 makes adopt-and-continue after a public defense an
+explicit offline-timing key-safety assumption: a delayed honest private input can
+expose a `T`-th share and the joint secret.
 The C-3/H-3 full-Pedersen candidate in `docs/remediation/C3-H3.md` is judged
-conditionally sound as a plan with Z-1–Z-4 met at the design level; its actual
-proof remains unwritten. Neither candidate may be treated as a proof or
-implemented in legacy paths without fresh review.
+conditionally sound as a plan with Z-1–Z-4 met at the design level.
+`docs/remediation/C3-H3-GAMES.md` now contains an unreviewed game sequence,
+concurrent-forking/query accounting, joint distribution arguments, and a candidate
+advantage bound. Neither document is an accepted proof or permission to implement
+the candidate in legacy paths without fresh review.
 
 The repo is a **three-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking), the transport

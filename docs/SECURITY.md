@@ -106,8 +106,12 @@ of the system depends:
   unrepaired, and none of this upgrades the security status. Revision 8 adds an
   isolated complaint-evidence rule: complaints carry the dealer's signed private
   message, authenticated bad shares blame the dealer before defense, and every
-  other valid defense is adopted without accuser blame. This BB-1/H-2 candidate
-  awaits review and does not change the legacy framing fault or H-4.
+  other valid defense is adopted without accuser blame. External review at
+  `9c34f8f` confirms this isolated BB-1/H-2 repair; it does not change the legacy
+  framing fault or H-4. CC-1 additionally records that a defense publishes the
+  complainant's share. A delayed honest private input can therefore expose a
+  dealer polynomial or joint secret once timing fails, so adopt-and-continue is
+  explicitly covered by the offline key-safety assumption.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
@@ -116,9 +120,11 @@ change to make that view simulatable. The candidate is
 [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
 proof-carrying `OpenPower`, Pedersen product proofs, and a simulator that never
 learns the external key or nonce. External review judges the plan conditionally
-sound with Z-1–Z-4 met at the design level; the game sequence and proof remain
-unwritten. Its Lean module checks algebraic equations only. This is not a
-completed reduction or a security-status upgrade. Packed mode, legacy complaint
+sound with Z-1–Z-4 met at the design level. The
+[game-sequence draft](./remediation/C3-H3-GAMES.md) now supplies explicit hybrids,
+query counts, and a candidate bound, but remains unreviewed. Its Lean module checks
+algebraic equations only. This is not an accepted reduction or a security-status
+upgrade. Packed mode, legacy complaint
 paths, blame tokens, storage lifecycle, and medium/low implementation findings
 remain separate remediation work.
 
