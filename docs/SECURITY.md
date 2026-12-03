@@ -100,18 +100,23 @@ of the system depends:
   Evidence for review is in [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md),
   `formal/OhmEcdsa/IntentSafety.lean`, `formal/OhmEcdsa/IntentSystem.lean`, and
   the isolated [`../remediation/README.md`](../remediation/README.md) reference
-  implementation; none upgrades the security status.
+  implementation. That crate now executes DKG/presign over the scheduled slots
+  and uses opaque completion capabilities plus single-use signing permits. It is
+  still an in-process, non-mesh, non-fsynced reference; the legacy node remains
+  unrepaired, and none of this upgrades the security status.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
 proof must be rebuilt with the actual auxiliary view, or the construction must
-change to make that view simulatable. The candidate now under preparation for
-review is [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
+change to make that view simulatable. The candidate is
+[`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
 proof-carrying `OpenPower`, Pedersen product proofs, and a simulator that never
-learns the external key or nonce. Its Lean module checks algebraic equations
-only. This is not a completed reduction or a security-status upgrade. Packed
-mode, complaint evidence, blame tokens, storage lifecycle, and medium/low
-implementation findings follow only after that model repair.
+learns the external key or nonce. Its `7e62f19` plan was assessed conditionally
+sound, subject to Z-1–Z-4; the responsive design changes await fresh review. Its
+Lean module checks algebraic equations only. This is not a completed reduction or
+a security-status upgrade. Packed mode, complaint evidence, blame tokens, storage
+lifecycle, and medium/low implementation findings follow only after that model
+repair.
 
 ## 5. Disclosure policy
 

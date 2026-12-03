@@ -29,6 +29,10 @@ pub enum RemediationError {
     InvalidSignature,
     #[error("invalid or premature broadcast chain")]
     InvalidChain,
+    #[error("offline protocol aborted: {0:?}")]
+    ProtocolAbort(ohm_ecdsa::IdentifiableAbort),
+    #[error("offline protocol failed: {0}")]
+    Protocol(String),
 }
 
 pub type Result<T> = std::result::Result<T, RemediationError>;

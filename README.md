@@ -33,12 +33,17 @@ the external break, and the remediation work—not as a usable threshold wallet.
    Evidence: [scheduled broadcast proof](./docs/remediation/DOLEV_STRONG_PROOF.md),
    [local intent safety](./formal/OhmEcdsa/IntentSafety.lean), and
    [trace-based two-release safety](./formal/OhmEcdsa/IntentSystem.lean).
-5. **[C-3/H-3 candidate design](./docs/remediation/C3-H3.md)** — an unreviewed
-   full-Pedersen construction, `OpenPower`/product proofs, and an external-
-   challenge simulation plan. This is not a completed unforgeability proof.
-6. **[Reviewer changelog](./docs/reviews/2026-12-02-remediation-implementation-changelog.md)** —
-   exact remediation batch contents, verification, limits, and requested review
-   order.
+5. **[C-3/H-3 candidate design](./docs/remediation/C3-H3.md)** — a full-Pedersen
+   construction, `OpenPower`/product proofs, and an external-challenge simulation
+   plan. The `7e62f19` plan was judged conditionally sound with Z-1–Z-4
+   obligations; the responsive revisions await review. This is not a completed
+   unforgeability proof.
+6. **[Implementation review](./docs/reviews/2026-12-02-remediation-implementation-review.md)**
+   and **[Y/Z response changelog](./docs/reviews/2026-12-02-yz-remediation-changelog.md)** —
+   Y-1–Y-5 implementation findings, fixes and remaining boundaries, plus the
+   C-3/H-3 documentation responses. The
+   [original review changelog](./docs/reviews/2026-12-02-remediation-implementation-changelog.md)
+   records the baseline batch.
 7. **[Documentation guide](./docs/README.md)** — historical design, formal
    artifacts, and reproduction commands.
 
@@ -179,12 +184,13 @@ Rust 1.75+ (MSRV), no system dependencies:
 cargo test --workspace
 ```
 
-244 tests workspace-wide at the documented revision (core 123: unit +
+251 tests workspace-wide at the documented revision (core 123: unit +
 integration + the F1–F8 blame matrix + proptest properties + deterministic
 test vectors; node 110: thread- and process-level suites covering the mesh,
 persistence, ceremony, resilience, robustness, TLS, and the pool manager;
-remediation 11: certified signing, C-1 rollback attacks, and scheduled-broadcast
-negative/mutation tests).
+remediation 18: executing scheduled DKG→presign→certified-sign, C-1 rollback
+attacks, exact-slot/early-buffer/ack-pool regressions, admission and signed-share
+guards, offline-fault provenance checks, and broadcast negative/mutation tests).
 The exhaustive test inventory is in [`AGENTS.md`](./AGENTS.md), and the
 claim-by-claim map is [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md):
 end-to-end signing verified by `k256`'s ECDSA verifier, cheater identification

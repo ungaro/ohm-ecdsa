@@ -8,6 +8,14 @@ use ohm_ecdsa::{Params, PartyId};
 
 use crate::{RemediationError, Result};
 
+/// Admission caps; configured sessions may use smaller deployment limits.
+pub const MAX_ID_RANGE: u64 = 4096;
+pub const MAX_SLOT_COUNT: u32 = 4096;
+/// Commit, reveal/private, complaint, and defense rounds.
+pub const DKG_SLOT_COUNT: u32 = 4;
+/// Two triple factories, two joint VSS sessions, and four opening/nonce rounds.
+pub const PRESIGN_SLOT_COUNT: u32 = 34;
+
 /// Offline session kind, bound into `sid`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionKind {
@@ -34,6 +42,18 @@ impl IdRange {
     pub fn contains(&self, id: u64) -> bool {
         id >= self.start && id - self.start < self.count
     }
+
+    fn validate(&self) -> Result<()> {
+        if self.count == 0 || self.count > MAX_ID_RANGE {
+            return Err(RemediationError::Admission(
+                "id range exceeds admission cap",
+            ));
+        }
+        if self.start.checked_add(self.count - 1).is_none() {
+            return Err(RemediationError::Admission("id range overflow"));
+        }
+        Ok(())
+    }
 }
 
 /// All timing and output bindings hashed into an offline session id.
@@ -56,6 +76,36 @@ pub struct SessionConfig {
 }
 
 impl SessionConfig {
+    /// Keygen configuration with the fixed four-round VSS schedule.
+    pub fn dkg(
+        params: &Params,
+        committee_root: [u8; 32],
+        start_time: u64,
+        sigma: u64,
+        d: u64,
+        delta_prep: u64,
+    ) -> Self {
+        Self {
+            protocol_version: 5,
+            session_kind: SessionKind::Dkg,
+            x: None,
+            epoch: 0,
+            id_range: None,
+            committee_root,
+            threshold: params.t as u32,
+            slot_count: DKG_SLOT_COUNT,
+            start_time,
+            sigma,
+            d,
+            w: sigma.saturating_add(d),
+            delta_prep,
+            delta_lead: delta_prep
+                .checked_add(sigma)
+                .and_then(|lead| lead.checked_add(d))
+                .unwrap_or(u64::MAX),
+        }
+    }
+
     /// Conservative presign configuration; `w = σ+d` is the smallest permitted
     /// window and may be increased before use.
     #[allow(clippy::too_many_arguments)] // explicit SessionConfig fields
@@ -83,9 +133,12 @@ impl SessionConfig {
             start_time,
             sigma,
             d,
-            w: sigma + d,
+            w: sigma.saturating_add(d),
             delta_prep,
-            delta_lead: delta_prep + sigma + d,
+            delta_lead: delta_prep
+                .checked_add(sigma)
+                .and_then(|lead| lead.checked_add(d))
+                .unwrap_or(u64::MAX),
         }
     }
 
@@ -93,28 +146,42 @@ impl SessionConfig {
         if self.protocol_version != 5 {
             return Err(RemediationError::Admission("unsupported protocol version"));
         }
-        if self.w < self.sigma + self.d {
+        let required_window = self
+            .sigma
+            .checked_add(self.d)
+            .ok_or(RemediationError::Admission("timing bound overflow"))?;
+        if self.w < required_window {
             return Err(RemediationError::Admission("W must be at least σ+d"));
         }
-        if self.delta_lead < self.delta_prep + self.sigma + self.d {
+        let required_lead = self
+            .delta_prep
+            .checked_add(required_window)
+            .ok_or(RemediationError::Admission("scheduling lead overflow"))?;
+        if self.delta_lead < required_lead {
             return Err(RemediationError::Admission("insufficient scheduling lead"));
         }
-        if self.start_time < now || self.start_time - now < self.delta_lead {
+        if now
+            .checked_add(self.delta_lead)
+            .map_or(true, |earliest| self.start_time < earliest)
+        {
             return Err(RemediationError::Admission("stale or near start_time"));
         }
-        if self.slot_count == 0 {
-            return Err(RemediationError::Admission("empty slot schedule"));
+        if self.slot_count == 0 || self.slot_count > MAX_SLOT_COUNT {
+            return Err(RemediationError::Admission(
+                "slot schedule exceeds admission cap",
+            ));
+        }
+        if let Some(ids) = self.id_range {
+            ids.validate()?;
         }
         if self.session_kind == SessionKind::Presign {
             if self.x.is_none() {
                 return Err(RemediationError::Admission("presign needs X"));
             }
-            match self.id_range {
-                Some(ids) if ids.count > 0 => {}
-                _ => return Err(RemediationError::Admission("presign needs an id range")),
+            if self.id_range.is_none() {
+                return Err(RemediationError::Admission("presign needs an id range"));
             }
         }
-        let _ = params;
         if self.threshold != params.t as u32 {
             return Err(RemediationError::Admission(
                 "threshold does not match params",

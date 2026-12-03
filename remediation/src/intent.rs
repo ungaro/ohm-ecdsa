@@ -14,6 +14,7 @@ use ohm_ecdsa::sign;
 use ohm_ecdsa::vss::FeldmanCommitment;
 use ohm_ecdsa::{scalar_from_digest, Params, PartyId};
 
+use crate::offline::PresignCompletion;
 use crate::schedule::{IdRange, SessionConfig, SessionKind};
 use crate::{RemediationError, Result};
 
@@ -78,12 +79,15 @@ impl SignIntent {
         presign_sid: Digest,
         message: Vec<u8>,
         eligible_signers: Vec<PartyId>,
-        record: &Presignature,
+        record: &PublicPresignature,
     ) -> Result<Self> {
         if message.len() > MAX_MESSAGE_BYTES {
             return Err(RemediationError::InvalidParams(
                 "message exceeds profile bound",
             ));
+        }
+        if record.id != id || record.presign_sid != presign_sid {
+            return Err(RemediationError::InvalidIntent);
         }
         Ok(Self {
             protocol_version: 3,
@@ -94,7 +98,7 @@ impl SignIntent {
             presign_sid,
             message,
             eligible_signers,
-            presig_digest: presig_digest(presign_sid, id, record),
+            presig_digest: record.digest,
         })
     }
 
@@ -238,7 +242,12 @@ pub struct SignedAck {
 
 impl SignedAck {
     pub fn sign(intent: &SignIntent, signer: PartyId, key: &SigningKey) -> Self {
-        let ack = IntentAck::new(intent, signer);
+        Self::sign_event(IntentAck::new(intent, signer), key)
+    }
+
+    /// Sign an explicit acknowledgement event. This also models a Byzantine
+    /// signer choosing inconsistent fields; receivers must call `matches`.
+    pub fn sign_event(ack: IntentAck, key: &SigningKey) -> Self {
         let signature = key.sign(&ack.encode());
         Self { ack, signature }
     }
@@ -311,6 +320,7 @@ fn encode_commitment(h: &mut Sha256, commitment: &FeldmanCommitment) {
 #[derive(Clone, Debug)]
 pub struct PublicPresignature {
     pub presign_sid: Digest,
+    pub id: u64,
     pub digest: Digest,
     pub r: Scalar,
     pub big_r: AffinePoint,
@@ -322,6 +332,7 @@ impl PublicPresignature {
     fn new(presign_sid: Digest, digest: Digest, record: &Presignature) -> Self {
         Self {
             presign_sid,
+            id: record.id,
             digest,
             r: record.r,
             big_r: record.big_r,
@@ -415,6 +426,19 @@ impl CertifiedNode {
         &self.registry
     }
 
+    pub(crate) fn params(&self) -> Params {
+        self.params
+    }
+
+    pub(crate) fn transport_signing_key(&self) -> SigningKey {
+        self.signing_key.clone()
+    }
+
+    /// Public verification context for a coordinator constructing an intent.
+    pub fn public_record(&self, x: KeyId, id: u64) -> Option<PublicPresignature> {
+        self.persistent.public_records.get(&(x, id)).cloned()
+    }
+
     pub fn snapshot(&self) -> PersistentSnapshot {
         self.persistent.clone()
     }
@@ -423,22 +447,31 @@ impl CertifiedNode {
     /// already admitted ids.
     pub fn admit_session(&mut self, config: SessionConfig, now: u64) -> Result<Digest> {
         config.validate(&self.params, now)?;
+        if config.committee_root != self.current_root {
+            return Err(RemediationError::Admission("foreign committee root"));
+        }
         if config.session_kind == SessionKind::Presign {
             let x = config.x.ok_or(RemediationError::Admission("missing X"))?;
             let range = config
                 .id_range
                 .ok_or(RemediationError::Admission("missing id range"))?;
+            if config.epoch != self.current_epoch {
+                return Err(RemediationError::Admission("non-current epoch"));
+            }
+            if self
+                .admitted_ranges
+                .iter()
+                .any(|(other_x, other)| *other_x == x && ranges_overlap(*other, range))
+            {
+                return Err(RemediationError::Admission("admitted id overlap"));
+            }
             for offset in 0..range.count {
-                let id = range.start + offset;
+                let id = range
+                    .start
+                    .checked_add(offset)
+                    .ok_or(RemediationError::Admission("id range overflow"))?;
                 if self.persistent.known_ids.contains(&(x, id)) {
                     return Err(RemediationError::Admission("known id overlap"));
-                }
-                if self
-                    .admitted_ranges
-                    .iter()
-                    .any(|(other_x, other)| *other_x == x && ranges_overlap(*other, range))
-                {
-                    return Err(RemediationError::Admission("admitted id overlap"));
                 }
             }
             self.admitted_ranges.push((x, range));
@@ -448,15 +481,12 @@ impl CertifiedNode {
         Ok(sid)
     }
 
-    /// Only a current-process admitted presign driver can create live provenance.
-    pub fn complete_presign(
-        &mut self,
-        config: &SessionConfig,
-        x: &AffinePoint,
-        record: Presignature,
-    ) -> Result<Digest> {
+    /// Consume the opaque capability issued by a successfully executing driver.
+    /// Callers cannot construct, clone, serialize, or deserialize this token.
+    pub fn complete_presign(&mut self, completion: PresignCompletion) -> Result<Digest> {
+        let PresignCompletion { config, x, record } = completion;
         if config.session_kind != SessionKind::Presign
-            || config.x != Some(key_id(x))
+            || config.x != Some(key_id(&x))
             || config.epoch != self.current_epoch
             || !self.admitted.contains_key(&config.sid())
         {
@@ -466,7 +496,8 @@ impl CertifiedNode {
         if !ids.contains(record.id) || record.index != self.id {
             return Err(RemediationError::UnknownRecord);
         }
-        let key = (key_id(x), record.id);
+        self.validate_completed_record(&x, &record)?;
+        let key = (key_id(&x), record.id);
         if self.persistent.known_ids.contains(&key) {
             return Err(RemediationError::RecordConflict);
         }
@@ -496,6 +527,25 @@ impl CertifiedNode {
             },
         );
         Ok(digest)
+    }
+
+    fn validate_completed_record(&self, x: &AffinePoint, record: &Presignature) -> Result<()> {
+        let encoded_r = record.big_r.to_encoded_point(false);
+        let expected_r = encoded_r
+            .x()
+            .map(|bytes| scalar_from_digest(bytes))
+            .ok_or(RemediationError::UnknownRecord)?;
+        if record.r != expected_r
+            || record.r == Scalar::ZERO
+            || record.u_com.points.len() != self.params.t
+            || record.z_com.points.len() != self.params.t
+            || !record.u_com.verify_share(self.id, &record.u_share)
+            || !record.z_com.verify_share(self.id, &record.z_share)
+            || self.public_record(key_id(x), record.id).is_some()
+        {
+            return Err(RemediationError::UnknownRecord);
+        }
+        Ok(())
     }
 
     /// Process the first valid coordinator-signed intent. Invalid signatures and
@@ -545,10 +595,13 @@ impl CertifiedNode {
         }
     }
 
-    /// Accept an authenticated event for later certificate assembly. Invalid or
-    /// unknown-signer events are dropped.
-    pub fn receive_ack(&mut self, ack: SignedAck) -> bool {
-        if !ack.verify(&self.registry) || !self.committee.contains(&ack.ack.signer) {
+    /// Accept an authenticated event matching the intended certificate. Invalid,
+    /// unknown-signer, and wrong-field events are dropped before pooling.
+    pub fn receive_ack(&mut self, intent: &SignIntent, ack: SignedAck) -> bool {
+        if !ack.matches(intent)
+            || !ack.verify(&self.registry)
+            || !self.committee.contains(&ack.ack.signer)
+        {
             return false;
         }
         self.remember_ack(ack);
@@ -561,7 +614,10 @@ impl CertifiedNode {
                 .ack_pool
                 .get(&intent.digest())
                 .cloned()
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|ack| ack.matches(intent))
+                .collect(),
         };
         certificate
             .verify(intent, &self.params, &self.committee, &self.registry)
@@ -612,14 +668,11 @@ impl CertifiedNode {
             return Err(RemediationError::Unauthorized);
         }
         self.persistent.records.entry(key).or_default().released = true;
-        let share = sign::sign_share(&entry.record, &intent.message_scalar());
-        self.live.remove(&key);
+        let entry = self.live.remove(&key).expect("live entry checked above");
         self.ack_deadlines.remove(&key);
-        Ok(CertifiedShare {
-            id: intent.id,
-            intent_digest: digest,
-            share,
-        })
+        let permit = CertifiedSigningPermit::new(intent, self.id, entry.record);
+        let share = permit.sign(&intent.message_scalar());
+        Ok(CertifiedShare::sign(intent, share, &self.signing_key))
     }
 
     /// Expire uncertified acknowledgements, burning and erasing their secrets.
@@ -720,8 +773,12 @@ impl CertifiedNode {
     pub fn verify_and_combine(
         &self,
         intent: &SignIntent,
+        certificate: &Certificate,
         shares: &[CertifiedShare],
     ) -> Result<Signature> {
+        if !certificate.verify(intent, &self.params, &self.committee, &self.registry) {
+            return Err(RemediationError::InvalidCertificate);
+        }
         let public = self
             .persistent
             .public_records
@@ -738,7 +795,10 @@ impl CertifiedNode {
             .scale(&intent.message_scalar())
             .add(&public.z_com.scale(&public.r));
         for certified in shares {
-            if certified.id != intent.id || certified.intent_digest != intent.digest() {
+            if certified.id != intent.id
+                || certified.intent_digest != intent.digest()
+                || !certified.verify(intent, &self.registry)
+            {
                 continue;
             }
             let share = &certified.share;
@@ -769,16 +829,85 @@ impl CertifiedNode {
     }
 }
 
-/// A sign share bound to the certified intent, not a raw stored-record result.
-#[derive(Debug)]
+/// Private, single-use authorization to compute one certified signing share.
+/// Construction is confined to `release` after its pre-send release marker.
+/// Consumption by value makes permit reuse unrepresentable in safe Rust.
+pub struct CertifiedSigningPermit {
+    intent: SignIntent,
+    signer: PartyId,
+    record: Presignature,
+}
+
+impl CertifiedSigningPermit {
+    fn new(intent: &SignIntent, signer: PartyId, record: Presignature) -> Self {
+        Self {
+            intent: intent.clone(),
+            signer,
+            record,
+        }
+    }
+
+    fn sign(self, message_scalar: &Scalar) -> sign::SignShare {
+        debug_assert_eq!(*message_scalar, self.intent.message_scalar());
+        debug_assert!(self.intent.eligible_signers.contains(&self.signer));
+        sign::SignShare {
+            from: self.signer,
+            s: *message_scalar * self.record.u_share + self.record.r * self.record.z_share,
+        }
+    }
+}
+
+/// A signed share bound to the certified intent, not a raw stored-record result.
+#[derive(Clone, Debug)]
 pub struct CertifiedShare {
     pub id: u64,
     pub intent_digest: Digest,
     pub share: sign::SignShare,
+    pub signature: Signature,
+}
+
+impl CertifiedShare {
+    fn bytes(
+        intent: &SignIntent,
+        id: u64,
+        intent_digest: &Digest,
+        share: &sign::SignShare,
+    ) -> Vec<u8> {
+        let mut out = b"OHM-ECDSA/certified-sign-share/v3".to_vec();
+        out.extend_from_slice(&intent.x);
+        out.extend_from_slice(&id.to_be_bytes());
+        out.extend_from_slice(&intent.intent_sid());
+        out.extend_from_slice(intent_digest);
+        out.extend_from_slice(&(share.from as u64).to_be_bytes());
+        out.extend_from_slice(&share.s.to_bytes());
+        out
+    }
+
+    pub fn sign(intent: &SignIntent, share: sign::SignShare, key: &SigningKey) -> Self {
+        let id = intent.id;
+        let intent_digest = intent.digest();
+        let signature = key.sign(&Self::bytes(intent, id, &intent_digest, &share));
+        Self {
+            id,
+            intent_digest,
+            share,
+            signature,
+        }
+    }
+
+    pub fn verify(&self, intent: &SignIntent, registry: &BTreeMap<PartyId, VerifyingKey>) -> bool {
+        registry.get(&self.share.from).is_some_and(|key| {
+            key.verify(
+                &Self::bytes(intent, self.id, &self.intent_digest, &self.share),
+                &self.signature,
+            )
+            .is_ok()
+        })
+    }
 }
 
 fn ranges_overlap(a: IdRange, b: IdRange) -> bool {
-    let a_end = a.start.saturating_add(a.count);
-    let b_end = b.start.saturating_add(b.count);
-    a.start < b_end && b.start < a_end
+    let a_end = (a.start as u128) + (a.count as u128);
+    let b_end = (b.start as u128) + (b.count as u128);
+    (a.start as u128) < b_end && (b.start as u128) < a_end
 }

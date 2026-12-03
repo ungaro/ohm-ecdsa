@@ -14,8 +14,10 @@ security evidence. Read `docs/SECURITY.md`, `docs/PROOF_STATUS.md`, and
 `docs/remediation/C1-H1.md` first; those documents override older claims in this
 guide and the protocol sources. The revision-7 C-1/H-1 design and normative
 `docs/remediation/STATE_MACHINES.md` have an isolated reference implementation.
-The C-3/H-3 full-Pedersen candidate is in `docs/remediation/C3-H3.md`; it is
-unreviewed and must not be treated as a proof or implemented in legacy paths.
+The C-3/H-3 full-Pedersen candidate is in `docs/remediation/C3-H3.md`; its
+`7e62f19` version was judged conditionally sound as a plan with Z-1–Z-4
+obligations, and the responsive revisions await review. It must not be treated as
+a proof or implemented in legacy paths.
 
 The repo is a **three-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking), the transport
@@ -196,12 +198,16 @@ reference profile with `-p ohm-ecdsa-remediation`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
-- `cargo test -p ohm-ecdsa-remediation` — 11 isolated C-1/H-1 reference tests:
-  certified full arc, cross-message C-1 attacks at 2-of-3/3-of-5/4-of-7,
-  backup-before-id restore, certificate mutations, coordinator-burn guard,
-  refresh/TTL/authorization, wrong-share rejection, T-1 boundary and short-window
-  mutation, silent/full-length/flood DS cases, and private/complaint scheduling.
-  See `remediation/README.md` for non-mesh, persistence-model, and remaining
+- `cargo test -p ohm-ecdsa-remediation` — 18 isolated C-1/H-1 reference tests:
+  executing scheduled DKG→presign→certified-sign full arc, cross-message C-1
+  attacks at 2-of-3/3-of-5/4-of-7, backup-before-id restore, certificate
+  mutations and wrong-field pool-poisoning control, coordinator-burn guard,
+  refresh/TTL/authorization, permit single-use and signed-share/certificate-gated
+  combination checks, exact-slot replay rejection, automatic early-buffer opening,
+  overflow/foreign-committee admission controls, T-1 boundary and short-window
+  mutation, silent/full-length/flood DS cases, private/complaint scheduling, and
+  executing-driver silent/equivocating/bad-private-share provenance failures. See
+  `remediation/README.md` for the non-mesh/persistence model and remaining
   mutation-coverage boundaries.
 - `cargo test -p ohm-ecdsa-node` — 110 tests: 3 M1 tests in
   `node/tests/mesh_keygen.rs` (3 nodes on localhost ephemeral ports:

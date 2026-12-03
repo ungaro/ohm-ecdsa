@@ -11,3 +11,4 @@ ohm-ecdsa = { path = ".." }
 k256 = { version = "0.13", features = ["ecdsa", "sha256"] }
 sha2 = "0.10"
 thiserror = "2"
+rand = "0.8"

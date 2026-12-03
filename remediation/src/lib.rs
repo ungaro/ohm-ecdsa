@@ -10,6 +10,7 @@
 pub mod broadcast;
 pub mod error;
 pub mod intent;
+pub mod offline;
 pub mod schedule;
 
 pub use error::{RemediationError, Result};

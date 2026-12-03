@@ -117,7 +117,7 @@ current implementation is safe.
 ## 5. Reproduce the public artifacts
 
 ```bash
-# Rust core + node + isolated remediation: 244 tests at the documented revision
+# Rust core + node + isolated remediation: 251 tests at the documented revision
 cargo test --workspace
 
 # Remediation profile only
@@ -159,11 +159,13 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-c1-h1-design-review-5.md`](./reviews/2026-12-02-c1-h1-design-review-5.md) — conditional assessment and V-1–V-4 review of revision 5.
 - [`reviews/2026-12-02-c1-h1-design-review-6.md`](./reviews/2026-12-02-c1-h1-design-review-6.md) — executed Lean checks and W-1–W-4 review of revision 6.
 - [`reviews/2026-12-02-c1-h1-design-review-7.md`](./reviews/2026-12-02-c1-h1-design-review-7.md) — clean rebuild and X-1/X-2 review of revision 7.
-- [`reviews/2026-12-02-remediation-implementation-changelog.md`](./reviews/2026-12-02-remediation-implementation-changelog.md) — reviewer changelog and review order for the isolated C-1/H-1 implementation and unreviewed C-3/H-3 candidate.
+- [`reviews/2026-12-02-remediation-implementation-changelog.md`](./reviews/2026-12-02-remediation-implementation-changelog.md) — baseline reviewer changelog for the isolated C-1/H-1 implementation and C-3/H-3 candidate.
+- [`reviews/2026-12-02-remediation-implementation-review.md`](./reviews/2026-12-02-remediation-implementation-review.md) — executed Y-1–Y-5 implementation review and conditionally-sound C-3/H-3 plan assessment with Z-1–Z-4.
+- [`reviews/2026-12-02-yz-remediation-changelog.md`](./reviews/2026-12-02-yz-remediation-changelog.md) — implementation corrections, the executing Y-4 reference driver/capability boundary, regression tests, and C-3/H-3 documentation responses.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 7 asynchronous online-signing and scheduled offline-broadcast repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
-- [`remediation/C3-H3.md`](./remediation/C3-H3.md) — unreviewed full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation plan for C-3/H-3.
+- [`remediation/C3-H3.md`](./remediation/C3-H3.md) — full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation plan for C-3/H-3; conditionally sound as a plan at `7e62f19`, with responsive Z revisions awaiting review.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

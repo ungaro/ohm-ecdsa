@@ -143,7 +143,8 @@ DECIDED ─ persist public outcome/evidence ─→ FINAL
 
 A candidate is a raw bounded payload digest. A valid chain:
 
-1. starts with the designated sender;
+1. names exactly the configured `(sid,protocol_round,slot_id,designated_sender)`
+   and starts with that designated sender;
 2. contains only distinct current-committee signers;
 3. has valid signatures over the complete slot, payload digest, and ordered
    prefix;
@@ -154,6 +155,8 @@ A candidate is a raw bounded payload digest. A valid chain:
 
 Rules:
 
+- The designated sender installs its own authenticated length-1 candidate with a
+  local `send` transition at the origin; it never relays that chain to itself.
 - Before the local origin, valid chains for this configured slot are buffered.
   At the origin, buffered chains are processed as round-1 arrivals.
 - The first two distinct accepted candidates are retained. On accepting either
@@ -253,6 +256,13 @@ origin. Round 1 uses `Δ_lead` for the equivalent initial preparation.
 `d` covers an honest relay's acceptance through the receiver's acceptance of its
 relay, including relay verification, signing, queueing, delivery, and receiver
 verification. It is not only network latency.
+
+The isolated `remediation/src/offline.rs` reference driver executes this schedule
+for DKG and one-record base presign: four DKG rounds and 34 presign rounds,
+including both triple factories and all P1–P4 openings. It uses actual per-
+receiver broadcast slots and signed private slots, then issues opaque completion
+capabilities. This is in-process reference evidence, not mesh integration or a
+production runtime; the legacy node remains unchanged.
 
 A successful presign completion is the only event permitted to execute:
 
@@ -357,12 +367,15 @@ stall signing; it cannot permit another release.
 
 ### 5.5 Share receipt and combination
 
-A share receiver must already have a certified intent `D`. It rejects shares
-with another key, id, digest, signer, or session. Feldman point equality then
-checks the scalar against the receiver's **own validated public presignature
-context** `(presign_sid, R, r, A[u], A[z])`, whose session and digest match
-`D.presign_sid` and `D.presig_digest`. The commitments are not taken from `D`,
-which carries only their binding digest.
+A share receiver must already have a certified intent `D` and a valid certificate
+`C`. It rejects shares with another key, id, digest, signer, or session. Each
+share carries a sender signature over `(X,id,intent_sid,intent_digest,from,s)`;
+a missing or invalid signature is dropped without blaming the party named in an
+unauthenticated `from` field. Feldman point equality then checks the scalar
+against the receiver's **own validated public presignature context**
+`(presign_sid, R, r, A[u], A[z])`, whose session and digest match `D.presign_sid`
+and `D.presig_digest`. The commitments are not taken from `D`, which carries only
+their binding digest.
 
 Any at least-`T` subset of valid shares from `D.eligible_signers` may be
 interpolated. The result must pass ordinary ECDSA verification under `X` before

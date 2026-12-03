@@ -15,21 +15,47 @@ broken pre-review flows.
   epoch, committee root, id, presign sid, eligible signers, and record digest.
 - Record digests bind `presign_sid`, exact id, `R`, `r`, `A[u]`, and `A[z]`.
 - Positive `LivePresign` provenance through current-process session admission and
-  driver completion only; restart/rollback restores no live entries.
+  an opaque, non-cloneable `PresignCompletion` issued only by the executing
+  driver; restart/rollback restores no live entries. Completion re-checks the
+  record id/index, nonce encoding, commitment shapes, and local `u_j/z_j` shares.
 - Freshness guards against known, terminal, bound, live, and admitted id overlap.
 - Coordinator-authenticated intent burns; malformed or non-coordinator messages
   cannot burn a live id.
 - At most one acknowledgement per honest node and `(X,id)`, independent of epoch.
 - Actual ECDSA-signed acknowledgement events and `q = ⌊(n+f)/2⌋+1` certificate
-  verification with distinct current-committee signers.
+  verification with distinct current-committee signers. Wrong-field events are
+  dropped before pooling and cannot poison an otherwise sufficient certificate.
 - Local `authorize(M)`, current-epoch/committee, record, certificate, and
-  pre-send release guards. Release erases the secret record and retains only the
-  public verification context.
+  pre-send release guards. Release constructs a private `CertifiedSigningPermit`,
+  consumes it by value to compute `s_j`, erases the secret record, and retains
+  only the public verification context. No raw-record signing method is exposed
+  by this crate.
 - `ack_ttl` expiry, same-committee refresh invalidation, and history-preserving
   persistent snapshots without secret records.
-- Share verification against the receiver's own digest-matching public record,
-  interpolation of at least `T` eligible shares, low-`s` normalization, and final
-  `k256` ECDSA verification.
+- Share authentication over `(X,id,intent_sid,intent_digest,from,s)`, certificate-
+  gated combination, verification against the receiver's own digest-matching
+  public record, interpolation of at least `T` eligible shares, low-`s`
+  normalization, and final `k256` ECDSA verification. Forged shares are dropped
+  without blaming the named party.
+
+### Executing offline driver (`src/offline.rs`)
+
+- Real DKG and one-record key-dependent presign execution through the scheduled
+  primitives; test records no longer come from `sim::run_keygen` or
+  `sim::run_presign`.
+- The fixed four-round DKG and 34-round presign schedules execute two Beaver
+  triple factories, joint VSS for `u/a`, every Beaver opening, nonce-point checks,
+  and P4 key binding. Core Feldman, DLEQ, and `open::open` verification remains
+  normative.
+- Every broadcast is decided by per-receiver `DolevStrongSlot` instances with
+  relay delays and agreement checks. Every dealt/re-shared scalar crosses a
+  signed `PrivateSlot`; complaint and defense rounds run even when empty.
+- Silent/equivocating senders and bad private shares fail without creating live
+  provenance. A bad share is tested through defense adjudication, not an early
+  silent abort. H-2 complaint framing semantics remain open.
+- This is an in-process reference orchestrator, not strict process separation or
+  a production network. Its internal payload codec is bounded and canonical, but
+  is not a deployed wire interface.
 
 ### Scheduled offline primitives (`src/broadcast.rs`, `src/schedule.rs`)
 
@@ -37,9 +63,10 @@ broken pre-review flows.
   threshold, complete slot count, and all timing bounds; `sid = H(config)`.
 - Arithmetic origins `O_k = start_time + (k−1)·(T·W+Δ_prep)`, broadcast deadlines
   `O_k+T·W`, and private-input deadlines `O_k+W`.
-- Dolev–Strong chain authentication, distinct signers, `length ≥ current round`,
-  maximum length `T`, receiver-not-in-chain, early buffering, immediate relay of
-  at most two candidates, and no relay of an already length-`T` chain.
+- Dolev–Strong chain authentication bound to the exact received slot, distinct
+  signers, `length ≥ current round`, maximum length `T`, receiver-not-in-chain,
+  early buffering with automatic opening at the origin, immediate relay of at
+  most two candidates, and no relay of an already length-`T` chain.
 - Silent-sender `⊥` at the deadline and no early quorum return.
 - Signed P2P input with hard deadlines and complaint obligations before the fixed
   defense/adjudication round.
@@ -47,31 +74,38 @@ broken pre-review flows.
 
 ## Negative and mutation evidence
 
-`tests/remediation.rs` currently has 11 tests covering:
+`tests/remediation.rs` currently has 18 tests covering:
 
-- a non-vacuous 2-of-3 full arc with a valid low-`s` signature;
+- a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
+  signature and single-use permit enforcement;
 - the original cross-message C-1 attack at 2-of-3, 3-of-5, and 4-of-7;
 - the S-1 restore-from-before-the-id attack at 3-of-5;
 - below-quorum, duplicate, mixed-intent, forged, and wrong-signer certificate
-  inputs;
+  inputs, plus the Y-3 wrong-id signed-ack pool-poisoning attempt at 3-of-7;
 - non-coordinator burn attempts, refresh, TTL expiry, and denied authorization;
-- wrong signature shares and final ECDSA verification;
+- authenticated wrong-share attribution, forged-share dropping, mandatory
+  certificates, and final ECDSA verification;
+- Y-1 cross-session/round/sender chain replay rejection and Y-2 automatic early-
+  buffer opening on both duplicate relay and direct decision paths;
+- range-overflow/unbounded-range/foreign-committee admission rejection;
 - the T-1 boundary at T = 3 and T = 4, plus the known-bad `W < σ+d` split;
 - silent senders, full-length early chains, candidate floods, early private input,
-  missing private input, fixed empty complaints/defenses, and sid separation.
+  missing private input, fixed empty complaints/defenses, and sid separation;
+- executing-driver silent/equivocating broadcast failures and a bad private share
+  reaching defense adjudication, all without live-record insertion.
 
 These tests exercise the reference implementation; they do not prove the design
 or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
 
 ## Deliberate implementation boundaries
 
-- **Not mesh-integrated.** The scheduled engines are local primitives; the legacy
-  node crate does not run DKG/presign over them yet.
-- **Persistence is a state model, not a production store.** Snapshots contain no
-  secrets and preserve transition history, but this crate does not implement an
-  fsynced journal. No actual crash-durability claim is made.
-- **Typed in-process messages.** There is no network decoder, peer reconnection,
-  or process-separation integration here.
+- **The legacy node remains unrepaired.** The new driver executes only inside the
+  isolated remediation crate. Legacy core/node signing and echo-broadcast paths
+  are unchanged and prohibited by the security freeze.
+- **Not mesh-integrated.** There is no peer transport, reconnection, or process-
+  separation integration here. The in-process codec is not a network deployment.
+- **Reference durability only.** The permit and pre-send marker enforce process
+  ordering, but there is no fsynced journal; crash persistence is not claimed.
 - **Preparation bounds are configured, not measured.** A deployment must measure
   the heaviest batch-DLEQ round and enforce `Δ_prep`.
 - **Environmental assumptions remain:** honest time source, offline timing bounds,
@@ -79,10 +113,11 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   an id is required for the per-id rollback argument; collective rollback needs a
   separate per-record/fresh-nonce proof.
 - **All other findings remain open**, including C-3 unforgeability, H-2 complaint
-  framing, H-3, H-4, packed mode, and the first review's medium items. A separate
-  unreviewed C-3/H-3 construction and proof plan is in
-  [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md); no Pedersen
-  protocol code is implemented here.
+  framing, H-3, H-4, packed mode, and the first review's medium items. The
+  C-3/H-3 construction and proof plan in
+  [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) was judged
+  conditionally sound as a plan at `7e62f19`, subject to Z-1–Z-4; its responsive
+  revisions await review. No Pedersen protocol code is implemented here.
 
 ## Run
 

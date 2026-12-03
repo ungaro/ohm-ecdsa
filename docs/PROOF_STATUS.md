@@ -94,11 +94,12 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 ## 5. Remediation gate
 
 The reviewed C-1/H-1 design is [`remediation/C1-H1.md`](./remediation/C1-H1.md).
-The next, still-unreviewed cryptographic candidate is
+The next cryptographic candidate is
 [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
 proof-carrying `OpenPower`, Pedersen product proofs, and an external-challenge
-simulation plan. It does not claim to repair C2/C5; all C1–C6 rows stay
-withdrawn.
+simulation plan. Its `7e62f19` version was assessed **conditionally sound as a
+plan**, with Z-1–Z-4 obligations; the responsive revisions still require external
+review. It does not claim to repair C2/C5; all C1–C6 rows stay withdrawn.
 
 A future status upgrade requires, in order:
 
@@ -108,7 +109,9 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views;
+   split views. An executing in-process DKG/presign driver and 18 remediation
+   tests now exist, but do not cover the complete matrix or repair the legacy
+   node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,
    with running-machine rollback excluded or handled by external monotonic
    state, and with offline timing retained as a key-safety assumption unless a

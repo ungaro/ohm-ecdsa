@@ -295,7 +295,7 @@ conformance, snapshot/clone safety, P1–P4 split-view privacy, or the scheduled
 Dolev–Strong theorem. Session-validity and record-uniqueness predicates (I11)
 remain explicit assumptions rather than proved cryptographic facts.
 
-The newer `Pedersen` module is algebraic evidence for an unreviewed C-3/H-3
+The newer `Pedersen` module is algebraic evidence for a C-3/H-3
 candidate, not an implementation or security theorem. Its two-challenge results
 prove only the extraction equations; random-oracle and hardness arguments remain
 external obligations.

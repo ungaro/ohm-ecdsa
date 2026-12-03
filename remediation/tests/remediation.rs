@@ -5,15 +5,16 @@ use std::collections::BTreeMap;
 use k256::ecdsa::{SigningKey, VerifyingKey};
 use k256::elliptic_curve::scalar::IsHigh;
 use k256::AffinePoint;
-use ohm_ecdsa::{sim, Params, PartyId};
+use ohm_ecdsa::{sim, Params, PartyId, Phase};
 use ohm_ecdsa_remediation::broadcast::{BroadcastOutcome, Chain, DolevStrongSlot, SlotId};
 use ohm_ecdsa_remediation::intent::{
-    compute_committee_root, key_id, Certificate, CertifiedNode, PersistentSnapshot, SignIntent,
-    SignedAck, SignedIntent,
+    compute_committee_root, key_id, Certificate, CertifiedNode, CertifiedShare, IntentAck,
+    PersistentSnapshot, SignIntent, SignedAck, SignedIntent,
 };
+use ohm_ecdsa_remediation::offline::{self, OfflineFault};
 use ohm_ecdsa_remediation::schedule::{
     IdRange, PrivateMessage, PrivateOutcome, PrivateSlot, SessionConfig, VssSchedule, NO_COMPLAINT,
-    NO_DEFENSE,
+    NO_DEFENSE, PRESIGN_SLOT_COUNT,
 };
 use ohm_ecdsa_remediation::RemediationError;
 
@@ -49,13 +50,21 @@ impl Fixture {
     fn new(n: usize, t: usize, seed: u8, messages: &[&[u8]]) -> Self {
         let params = Params::new(n, t).unwrap();
         let mut rngs = sim::make_rngs(n, seed as u64 + 100);
-        let keys = sim::run_keygen(&params, b"remediation/key", &mut rngs).unwrap();
-        let presigs = sim::run_presign(&params, &keys, 1, &mut rngs, None).unwrap();
-        let x = keys[0].com.points[0].to_affine();
         let committee = params.parties();
         let (transport_keys, registry) = registry_for(n, seed);
         let root = compute_committee_root(&committee, &registry).unwrap();
-        let nodes: Vec<_> = committee
+        let dkg_config = SessionConfig::dkg(&params, root, 100, 2, 3, 5);
+        let keys = offline::run_keygen(
+            &params,
+            dkg_config,
+            &mut rngs,
+            transport_keys.clone(),
+            registry.clone(),
+            0,
+        )
+        .unwrap();
+        let x = keys[0].com.points[0].to_affine();
+        let mut nodes: Vec<_> = committee
             .iter()
             .map(|id| {
                 CertifiedNode::new(
@@ -77,12 +86,14 @@ impl Fixture {
             0,
             IdRange::exact(1),
             root,
-            4,
+            PRESIGN_SLOT_COUNT,
             100,
             2,
             3,
             5,
         );
+        offline::run_presign(&mut nodes, config.clone(), &keys, &mut rngs, 0).unwrap();
+        let public = nodes[0].public_record(key_id(&x), 1).unwrap();
         let intents: Vec<_> = messages
             .iter()
             .map(|message| {
@@ -94,7 +105,7 @@ impl Fixture {
                     config.sid(),
                     message.to_vec(),
                     committee.clone(),
-                    &presigs[0],
+                    &public,
                 )
                 .unwrap()
             })
@@ -106,11 +117,6 @@ impl Fixture {
                 SignedIntent::sign(intent.clone(), &transport_keys[coordinator - 1])
             })
             .collect();
-        let mut nodes = nodes;
-        for (index, record) in presigs.into_iter().enumerate() {
-            nodes[index].admit_session(config.clone(), 0).unwrap();
-            nodes[index].complete_presign(&config, &x, record).unwrap();
-        }
         Self {
             params,
             x,
@@ -131,11 +137,65 @@ impl Fixture {
             .collect();
         for node in &mut self.nodes {
             for ack in &acks {
-                node.receive_ack(ack.clone());
+                node.receive_ack(&intent, ack.clone());
             }
         }
         self.nodes[0].certificate_for(&intent)
     }
+}
+
+fn faulted_presign(
+    fault: OfflineFault,
+) -> (
+    AffinePoint,
+    Vec<CertifiedNode>,
+    Result<Vec<[u8; 32]>, RemediationError>,
+) {
+    let params = Params::new(3, 2).unwrap();
+    let committee = params.parties();
+    let (transport_keys, registry) = registry_for(3, 120);
+    let root = compute_committee_root(&committee, &registry).unwrap();
+    let mut rngs = sim::make_rngs(3, 121);
+    let keys = offline::run_keygen(
+        &params,
+        SessionConfig::dkg(&params, root, 100, 2, 3, 5),
+        &mut rngs,
+        transport_keys.clone(),
+        registry.clone(),
+        0,
+    )
+    .unwrap();
+    let x = keys[0].com.points[0].to_affine();
+    let mut nodes: Vec<_> = committee
+        .iter()
+        .map(|id| {
+            CertifiedNode::new(
+                *id,
+                params,
+                committee.clone(),
+                0,
+                transport_keys[*id - 1].clone(),
+                registry.clone(),
+                10,
+            )
+            .unwrap()
+        })
+        .collect();
+    let config = SessionConfig::presign(
+        &params,
+        key_id(&x),
+        0,
+        IdRange::exact(1),
+        root,
+        PRESIGN_SLOT_COUNT,
+        100,
+        2,
+        3,
+        5,
+    );
+    let result =
+        offline::run_presign_with_faults(&mut nodes, config, &keys, &mut rngs, 0, &[fault]);
+    (x, nodes, result)
 }
 
 #[test]
@@ -153,11 +213,52 @@ fn certified_full_arc_and_non_vacuity() {
         );
         assert!(node.is_released(key_id(&fixture.x), 1));
         assert!(!node.has_live(key_id(&fixture.x), 1));
+        assert!(matches!(
+            node.release(&fixture.intents[0], &certificate, 0, |_| true),
+            Err(RemediationError::ReleaseDenied)
+        ));
     }
     let signature = fixture.nodes[0]
-        .verify_and_combine(&fixture.intents[0], &shares)
+        .verify_and_combine(&fixture.intents[0], &certificate, &shares)
         .unwrap();
     assert!(!bool::from(signature.s().is_high()));
+}
+
+#[test]
+fn silent_and_equivocating_offline_senders_never_create_provenance() {
+    for fault in [
+        OfflineFault::SilentBroadcast {
+            round: 1,
+            sender: 1,
+        },
+        OfflineFault::EquivocateBroadcast {
+            round: 1,
+            sender: 1,
+            alternate: b"not a canonical protocol payload".to_vec(),
+        },
+    ] {
+        let (x, nodes, result) = faulted_presign(fault);
+        assert!(matches!(result, Err(RemediationError::Protocol(_))));
+        assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+    }
+}
+
+#[test]
+fn bad_private_share_reaches_defense_then_aborts_without_provenance() {
+    let (x, nodes, result) = faulted_presign(OfflineFault::BadPrivateShare {
+        round: 2,
+        from: 1,
+        to: 2,
+    });
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.phase, Phase::Triples);
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(abort.detail, "missing or invalid defense");
+        }
+        other => panic!("expected adjudicated dealer abort, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
 }
 
 #[test]
@@ -191,6 +292,40 @@ fn certificate_rejects_below_quorum_duplicates_and_mixed_intents() {
 }
 
 #[test]
+fn wrong_field_signed_ack_does_not_poison_certificate_pool() {
+    let mut fixture = Fixture::new(7, 4, 10, &[b"quorum liveness"]);
+    let intent = fixture.intents[0].clone();
+    let acks: Vec<_> = fixture.nodes[..6]
+        .iter_mut()
+        .map(|node| node.receive_intent(&fixture.signed[0], 0).unwrap())
+        .collect();
+    for ack in &acks {
+        assert!(fixture.nodes[0].receive_ack(&intent, ack.clone()));
+    }
+
+    // A valid signature over a wrong id must not enter this intent's pool.
+    let mut event = IntentAck::new(&intent, 7);
+    event.id = 2;
+    let malformed = SignedAck::sign_event(event, &fixture.transport_keys[6]);
+    assert!(malformed.verify(fixture.nodes[0].registry()));
+    assert!(!malformed.matches(&intent));
+    assert!(!fixture.nodes[0].receive_ack(&intent, malformed.clone()));
+
+    let certificate = fixture.nodes[0]
+        .certificate_for(&intent)
+        .expect("six honest acknowledgements exceed q=5");
+    assert_eq!(certificate.acks.len(), 6);
+    let mut poisoned = certificate.acks.clone();
+    poisoned.push(malformed);
+    assert!(!Certificate { acks: poisoned }.verify(
+        &intent,
+        &fixture.params,
+        fixture.nodes[0].committee(),
+        fixture.nodes[0].registry(),
+    ));
+}
+
+#[test]
 fn original_cross_message_attack_has_no_second_certificate() {
     for (n, t, seed) in [(3, 2, 3), (5, 3, 4), (7, 4, 5)] {
         let mut fixture = Fixture::new(n, t, seed, &[b"message A", b"message B"]);
@@ -209,7 +344,7 @@ fn original_cross_message_attack_has_no_second_certificate() {
             ));
         }
         for ack in &cert_a {
-            fixture.nodes[0].receive_ack(ack.clone());
+            fixture.nodes[0].receive_ack(&fixture.intents[0], ack.clone());
         }
         let mut cert_b = vec![ack_b.clone()];
         for i in n - (t - 1) + 1..=n {
@@ -220,7 +355,7 @@ fn original_cross_message_attack_has_no_second_certificate() {
             ));
         }
         for ack in &cert_b {
-            fixture.nodes[1].receive_ack(ack.clone());
+            fixture.nodes[1].receive_ack(&fixture.intents[1], ack.clone());
         }
         assert!(fixture.nodes[0]
             .certificate_for(&fixture.intents[0])
@@ -248,7 +383,7 @@ fn backup_before_id_cannot_double_acknowledge() {
         events_a.push(SignedAck::sign(&d, i, &fixture.transport_keys[i - 1]));
     }
     for ack in &events_a {
-        fixture.nodes[2].receive_ack(ack.clone());
+        fixture.nodes[2].receive_ack(&d, ack.clone());
     }
     let cert = fixture.nodes[2].certificate_for(&d).unwrap();
     fixture.nodes[2].release(&d, &cert, 0, |_| true).unwrap();
@@ -270,7 +405,7 @@ fn backup_before_id_cannot_double_acknowledge() {
         events_b.push(SignedAck::sign(&d_prime, i, &fixture.transport_keys[i - 1]));
     }
     for ack in &events_b {
-        fixture.nodes[1].receive_ack(ack.clone());
+        fixture.nodes[1].receive_ack(&d_prime, ack.clone());
     }
     assert!(fixture.nodes[1].certificate_for(&d_prime).is_none());
     assert!(fixture.nodes[1].has_live(key_id(&fixture.x), 1));
@@ -329,10 +464,90 @@ fn wrong_share_is_rejected_against_own_public_context() {
         );
     }
     shares[1].share.s += k256::Scalar::ONE;
+    shares[1] = CertifiedShare::sign(
+        &fixture.intents[0],
+        shares[1].share.clone(),
+        &fixture.transport_keys[1],
+    );
     assert_eq!(
-        fixture.nodes[0].verify_and_combine(&fixture.intents[0], &shares),
+        fixture.nodes[0].verify_and_combine(&fixture.intents[0], &certificate, &shares),
         Err(RemediationError::InvalidShare(2))
     );
+}
+
+#[test]
+fn forged_share_is_dropped_and_combine_requires_certificate() {
+    let mut fixture = Fixture::new(3, 2, 11, &[b"authenticated shares"]);
+    let certificate = fixture.collect_and_distribute(0).unwrap();
+    let mut shares = Vec::new();
+    for node in &mut fixture.nodes[..2] {
+        shares.push(
+            node.release(&fixture.intents[0], &certificate, 0, |_| true)
+                .unwrap(),
+        );
+    }
+    assert_eq!(
+        fixture.nodes[0].verify_and_combine(
+            &fixture.intents[0],
+            &Certificate { acks: Vec::new() },
+            &shares,
+        ),
+        Err(RemediationError::InvalidCertificate)
+    );
+
+    let mut forged = shares[0].clone();
+    forged.share.from = 2;
+    forged.share.s += k256::Scalar::ONE;
+    assert!(!forged.verify(&fixture.intents[0], fixture.nodes[0].registry()));
+    let mut delivered = vec![forged];
+    delivered.extend(shares);
+    fixture.nodes[0]
+        .verify_and_combine(&fixture.intents[0], &certificate, &delivered)
+        .unwrap();
+}
+
+#[test]
+fn admission_rejects_range_overflow_excess_and_foreign_committee() {
+    let mut fixture = Fixture::new(3, 2, 12, &[b"admission"]);
+    let params = fixture.params;
+    let root = compute_committee_root(&params.parties(), fixture.nodes[0].registry()).unwrap();
+    let mut config = SessionConfig::presign(
+        &params,
+        key_id(&fixture.x),
+        0,
+        IdRange {
+            start: u64::MAX,
+            count: 2,
+        },
+        root,
+        4,
+        100,
+        2,
+        3,
+        5,
+    );
+    assert!(matches!(
+        fixture.nodes[0].admit_session(config.clone(), 0),
+        Err(RemediationError::Admission("id range overflow"))
+    ));
+
+    config.id_range = Some(IdRange {
+        start: 10,
+        count: u64::MAX,
+    });
+    assert!(matches!(
+        fixture.nodes[0].admit_session(config.clone(), 0),
+        Err(RemediationError::Admission(
+            "id range exceeds admission cap"
+        ))
+    ));
+
+    config.id_range = Some(IdRange::exact(10));
+    config.committee_root = [0xff; 32];
+    assert!(matches!(
+        fixture.nodes[0].admit_session(config, 0),
+        Err(RemediationError::Admission("foreign committee root"))
+    ));
 }
 
 fn ds_chain(slot: SlotId, payload: &[u8], signers: &[PartyId], keys: &[SigningKey]) -> Chain {
@@ -367,6 +582,83 @@ fn ds_slot(
     )
 }
 
+#[test]
+fn cross_slot_chain_replay_is_rejected() {
+    let (keys, _) = registry_for(5, 44);
+    let target = SlotId {
+        sid: [1; 32],
+        protocol_round: 2,
+        slot_id: 5,
+        designated_sender: 1,
+    };
+    let foreign = SlotId {
+        sid: [9; 32],
+        protocol_round: 7,
+        slot_id: 5,
+        designated_sender: 3,
+    };
+    let replay = Chain::initial(foreign, b"replayed".to_vec(), &keys[2]).unwrap();
+    let (_, registry) = registry_for(5, 44);
+    let mut slot = DolevStrongSlot::new(target.clone(), 2, (1..=5).collect(), 3, 100, 5).unwrap();
+    assert!(matches!(
+        slot.receive(100, replay, &registry, &keys[1]),
+        Err(RemediationError::InvalidChain)
+    ));
+    assert_eq!(slot.retained_count(), 0);
+
+    let valid = Chain::initial(target, b"current slot".to_vec(), &keys[0]).unwrap();
+    assert!(matches!(
+        slot.send(100, valid.clone(), &registry),
+        Err(RemediationError::InvalidChain)
+    ));
+    assert_eq!(
+        slot.receive(100, valid, &registry, &keys[1]).unwrap().len(),
+        1
+    );
+    assert_eq!(
+        slot.decide(115, &keys[1])
+            .unwrap()
+            .map(|(outcome, _)| outcome),
+        Some(BroadcastOutcome::Value(b"current slot".to_vec()))
+    );
+}
+
+#[test]
+fn early_buffer_opens_before_duplicate_check_and_before_decision() {
+    let (keys, _) = registry_for(5, 44);
+    let id = SlotId {
+        sid: [82; 32],
+        protocol_round: 1,
+        slot_id: 0,
+        designated_sender: 1,
+    };
+    let initial = Chain::initial(id.clone(), b"early".to_vec(), &keys[0]).unwrap();
+    let (mut slot, registry) = ds_slot(82, 1, 3, 5, 3, 100, 5);
+    slot.receive(99, initial.clone(), &registry, &keys[2])
+        .unwrap();
+
+    let relayed_by_2 = initial.extend(2, &keys[1], 3).unwrap();
+    let relays = slot
+        .receive(100, relayed_by_2, &registry, &keys[2])
+        .unwrap();
+    assert_eq!(relays.len(), 1);
+    assert_eq!(relays[0].signers, vec![1, 3]);
+    assert_eq!(slot.retained_count(), 1);
+    assert_eq!(
+        slot.decide(115, &keys[2])
+            .unwrap()
+            .map(|(outcome, _)| outcome),
+        Some(BroadcastOutcome::Value(b"early".to_vec()))
+    );
+
+    let (mut direct, _) = ds_slot(82, 1, 4, 5, 3, 100, 5);
+    direct.receive(99, initial, &registry, &keys[3]).unwrap();
+    let (outcome, late_relays) = direct.decide(115, &keys[3]).unwrap().unwrap();
+    assert_eq!(outcome, BroadcastOutcome::Value(b"early".to_vec()));
+    assert_eq!(late_relays.len(), 1);
+    assert_eq!(late_relays[0].signers, vec![1, 4]);
+}
+
 fn assert_t1_boundary(t: usize) {
     let n = 2 * t - 1;
     let sigma = 2;
@@ -395,11 +687,15 @@ fn assert_t1_boundary(t: usize) {
     )
     .unwrap();
     assert_eq!(
-        p.decide(100 + sigma + t as u64 * w),
+        p.decide(100 + sigma + t as u64 * w, &keys[1])
+            .unwrap()
+            .map(|(outcome, _)| outcome),
         Some(BroadcastOutcome::Value(b"boundary".to_vec()))
     );
     assert_eq!(
-        q.decide(100 + t as u64 * w),
+        q.decide(100 + t as u64 * w, &keys[2])
+            .unwrap()
+            .map(|(outcome, _)| outcome),
         Some(BroadcastOutcome::Value(b"boundary".to_vec()))
     );
 }
@@ -431,10 +727,13 @@ fn t1_mutation_with_short_window_splits() {
         .remove(0);
     assert!(q.receive(108, relay, &registry, &keys[2]).is_err());
     assert_eq!(
-        p.decide(114),
+        p.decide(114, &keys[1]).unwrap().map(|(outcome, _)| outcome),
         Some(BroadcastOutcome::Value(b"mutation".to_vec()))
     );
-    assert_eq!(q.decide(112), Some(BroadcastOutcome::Bottom));
+    assert_eq!(
+        q.decide(112, &keys[2]).unwrap().map(|(outcome, _)| outcome),
+        Some(BroadcastOutcome::Bottom)
+    );
 }
 
 #[test]
@@ -443,8 +742,14 @@ fn silent_sender_full_length_and_candidate_cap() {
     let n = 5;
     let (keys, _) = registry_for(n, 44);
     let (mut silent, registry) = ds_slot(79, 1, 2, n, t, 100, 5);
-    assert_eq!(silent.decide(114), None);
-    assert_eq!(silent.decide(115), Some(BroadcastOutcome::Bottom));
+    assert!(silent.decide(114, &keys[1]).unwrap().is_none());
+    assert_eq!(
+        silent
+            .decide(115, &keys[1])
+            .unwrap()
+            .map(|(outcome, _)| outcome),
+        Some(BroadcastOutcome::Bottom)
+    );
 
     let slot = SlotId {
         sid: [80; 32],
@@ -455,7 +760,9 @@ fn silent_sender_full_length_and_candidate_cap() {
     let full = ds_chain(slot.clone(), b"full", &[1, 2, 3], &keys);
     let (mut early, _) = ds_slot(80, 1, 4, n, t, 100, 5);
     early.receive(99, full, &registry, &keys[3]).unwrap();
-    assert!(early.open(&keys[3]).unwrap().is_empty());
+    assert!(early.poll(99, &keys[3]).unwrap().is_empty());
+    assert_eq!(early.retained_count(), 0);
+    assert!(early.poll(100, &keys[3]).unwrap().is_empty());
     assert_eq!(early.retained_count(), 1);
 
     let (mut flood, _) = ds_slot(81, 1, 2, n, t, 100, 5);
@@ -474,7 +781,13 @@ fn silent_sender_full_length_and_candidate_cap() {
         flood.receive(100, chain, &registry, &keys[1]).unwrap();
     }
     assert_eq!(flood.retained_count(), 2);
-    assert_eq!(flood.decide(115), Some(BroadcastOutcome::Bottom));
+    assert_eq!(
+        flood
+            .decide(115, &keys[1])
+            .unwrap()
+            .map(|(outcome, _)| outcome),
+        Some(BroadcastOutcome::Bottom)
+    );
 }
 
 #[test]

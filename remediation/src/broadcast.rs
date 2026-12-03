@@ -126,11 +126,13 @@ pub enum BroadcastOutcome {
 
 /// One node's state for one scheduled broadcast slot.
 pub struct DolevStrongSlot {
+    slot: SlotId,
     self_id: PartyId,
     committee: Vec<PartyId>,
     threshold: usize,
     origin: u64,
     w: u64,
+    deadline: u64,
     retained: Vec<Chain>,
     buffered: Vec<Chain>,
     opened: bool,
@@ -139,33 +141,41 @@ pub struct DolevStrongSlot {
 
 impl DolevStrongSlot {
     pub fn new(
-        _slot: SlotId,
+        slot: SlotId,
         self_id: PartyId,
         committee: Vec<PartyId>,
         threshold: usize,
         origin: u64,
         w: u64,
     ) -> Result<Self> {
-        if threshold == 0 || w == 0 || !committee.contains(&self_id) {
+        let duration = (threshold as u64)
+            .checked_mul(w)
+            .and_then(|duration| origin.checked_add(duration));
+        if threshold == 0
+            || w == 0
+            || threshold > committee.len()
+            || !committee.contains(&self_id)
+            || !committee.contains(&slot.designated_sender)
+            || committee.windows(2).any(|ids| ids[0] >= ids[1])
+            || duration.is_none()
+        {
             return Err(RemediationError::InvalidParams(
                 "invalid DS slot parameters",
             ));
         }
         Ok(Self {
+            slot,
             self_id,
             committee,
             threshold,
             origin,
             w,
+            deadline: duration.expect("checked above"),
             retained: Vec::new(),
             buffered: Vec::new(),
             opened: false,
             decided: None,
         })
-    }
-
-    fn deadline(&self) -> u64 {
-        self.origin + (self.threshold as u64) * self.w
     }
 
     fn known(&self, payload: &[u8]) -> bool {
@@ -205,7 +215,7 @@ impl DolevStrongSlot {
     }
 
     /// Open buffered chains as round-1 arrivals and return immediate relays.
-    pub fn open(&mut self, signing_key: &SigningKey) -> Result<Vec<Chain>> {
+    fn open(&mut self, signing_key: &SigningKey) -> Result<Vec<Chain>> {
         if self.opened {
             return Ok(Vec::new());
         }
@@ -218,8 +228,43 @@ impl DolevStrongSlot {
         Ok(relays)
     }
 
-    /// Receive a chain. Early valid chains are buffered; full-length chains are
-    /// retained without extension; at most two candidates produce relays.
+    /// Advance the local clock. The slot itself opens its buffer at the origin;
+    /// callers do not need to perform a separate opening transition.
+    pub fn poll(&mut self, now: u64, signing_key: &SigningKey) -> Result<Vec<Chain>> {
+        if self.decided.is_some() || now < self.origin {
+            return Ok(Vec::new());
+        }
+        self.open(signing_key)
+    }
+
+    /// Install the designated sender's own signed candidate locally. This is not
+    /// a receive transition: the sender must not extend or relay its own initial
+    /// chain back to itself. Receivers still obtain it through `receive`.
+    pub fn send(
+        &mut self,
+        now: u64,
+        chain: Chain,
+        registry: &BTreeMap<PartyId, VerifyingKey>,
+    ) -> Result<()> {
+        if self.decided.is_some()
+            || now < self.origin
+            || now >= self.deadline
+            || self.self_id != self.slot.designated_sender
+            || chain.slot != self.slot
+            || chain.signers != [self.self_id]
+        {
+            return Err(RemediationError::InvalidChain);
+        }
+        chain.verify(&self.committee, registry, self.threshold)?;
+        if !self.known(&chain.payload) && self.retained.len() < 2 {
+            self.retained.push(chain);
+        }
+        Ok(())
+    }
+
+    /// Receive a chain for this exact slot. Early valid chains are buffered;
+    /// full-length chains are retained without extension; at most two candidates
+    /// produce relays.
     pub fn receive(
         &mut self,
         now: u64,
@@ -227,18 +272,23 @@ impl DolevStrongSlot {
         registry: &BTreeMap<PartyId, VerifyingKey>,
         signing_key: &SigningKey,
     ) -> Result<Vec<Chain>> {
-        if self.decided.is_some() || self.known(&chain.payload) {
+        if self.decided.is_some() {
             return Ok(Vec::new());
+        }
+        if chain.slot != self.slot {
+            return Err(RemediationError::InvalidChain);
         }
         chain.verify(&self.committee, registry, self.threshold)?;
         if now < self.origin {
-            if self.buffered.len() < 2 {
+            if !self.known(&chain.payload) && self.buffered.len() < 2 {
                 self.buffered.push(chain);
             }
             return Ok(Vec::new());
         }
-        let mut relays = self.open(signing_key)?;
-        if now >= self.deadline() {
+        // Open before the duplicate-payload check: a later relay of an early
+        // buffered value must not prevent the origin transition.
+        let mut relays = self.poll(now, signing_key)?;
+        if self.known(&chain.payload) || now >= self.deadline {
             return Ok(relays);
         }
         let round = std::cmp::min(((now - self.origin) / self.w) as usize + 1, self.threshold);
@@ -246,13 +296,21 @@ impl DolevStrongSlot {
         Ok(relays)
     }
 
-    /// Finalize only at local `origin + T·W`; silent slots yield `⊥`.
-    pub fn decide(&mut self, now: u64) -> Option<BroadcastOutcome> {
-        if now < self.deadline() {
-            return None;
+    /// Finalize only at local `origin + T·W`; silent slots yield `⊥`. Any
+    /// still-buffered chains are opened before deciding. Relays returned by a
+    /// first opening at the deadline are observable but are too late to count
+    /// toward the schedule; regular `poll` calls provide timely relays.
+    pub fn decide(
+        &mut self,
+        now: u64,
+        signing_key: &SigningKey,
+    ) -> Result<Option<(BroadcastOutcome, Vec<Chain>)>> {
+        if now < self.deadline {
+            return Ok(None);
         }
+        let relays = self.poll(now, signing_key)?;
         if let Some(outcome) = &self.decided {
-            return Some(outcome.clone());
+            return Ok(Some((outcome.clone(), relays)));
         }
         let outcome = if self.retained.len() == 1 {
             BroadcastOutcome::Value(self.retained[0].payload.clone())
@@ -260,7 +318,7 @@ impl DolevStrongSlot {
             BroadcastOutcome::Bottom
         };
         self.decided = Some(outcome.clone());
-        Some(outcome)
+        Ok(Some((outcome, relays)))
     }
 
     pub fn retained_count(&self) -> usize {
