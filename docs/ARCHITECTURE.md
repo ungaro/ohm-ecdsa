@@ -128,7 +128,8 @@ wire transport, fsynced store, measured `Δ_prep`, or production deployment clai
   implementation and positive/negative tests, with gaps marked.
 - [`../formal/README.md`](../formal/README.md): 161 machine-checked main-model
   theorems and the standard-axiom audit, including algebraic-only evidence for
-  the unreviewed [`remediation/C3-H3.md`](./remediation/C3-H3.md) candidate.
+  the [`remediation/C3-H3.md`](./remediation/C3-H3.md) candidate, whose design and
+  proof draft remain under external review.
 - [`../formal/RUST_REFINEMENT.md`](../formal/RUST_REFINEMENT.md): selected pure
   Rust kernels extracted and connected to the main model. This is not full
   orchestration or compiled-code equivalence.

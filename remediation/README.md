@@ -142,8 +142,9 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) is judged
   conditionally sound as a plan with Z-1–Z-4 met at the design level. The
   [game-sequence draft](../docs/remediation/C3-H3-GAMES.md) supplies the requested
-  proof object but remains unreviewed. No Pedersen protocol code is implemented
-  here.
+  proof object. Review of `4ecd74d` confirmed its game order, distributions, and
+  query accounting subject to DD-1–DD-4; the straight-line-extraction revision
+  awaits line-by-line review. No Pedersen protocol code is implemented here.
 
 ## Run
 

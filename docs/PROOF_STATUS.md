@@ -98,10 +98,15 @@ The next cryptographic candidate is
 [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
 proof-carrying `OpenPower`, Pedersen product proofs, and an external-challenge
 simulation plan. External review assessed it **conditionally sound as a plan**
-with Z-1–Z-4 met at the design level. An unreviewed
-[game-sequence and query-accounting draft](./remediation/C3-H3-GAMES.md) now
-exists, including a candidate advantage expression. It is not an accepted proof
-and does not claim to repair C2/C5; all C1–C6 rows stay withdrawn.
+with Z-1–Z-4 met at the design level. The
+[game-sequence and query-accounting draft](./remediation/C3-H3-GAMES.md) was judged
+**conditionally sound as a proof draft** at `4ecd74d`: external review found no
+flaw in the game order, distribution arguments, or query accounting, but required
+DD-1–DD-4 to be closed. The current revision replaces vacuous forking soundness
+with straight-line EC-GGM extraction, tracks excess-receiver/defense pairs, defines
+raw-`s` recovery, and bounds adversary-driven unused presignatures. These revisions
+await line-by-line review. No accepted proof or C2/C5 repair is claimed; all C1–C6
+rows stay withdrawn.
 
 A future status upgrade requires, in order:
 

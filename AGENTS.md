@@ -20,10 +20,12 @@ explicit offline-timing key-safety assumption: a delayed honest private input ca
 expose a `T`-th share and the joint secret.
 The C-3/H-3 full-Pedersen candidate in `docs/remediation/C3-H3.md` is judged
 conditionally sound as a plan with Z-1–Z-4 met at the design level.
-`docs/remediation/C3-H3-GAMES.md` now contains an unreviewed game sequence,
-concurrent-forking/query accounting, joint distribution arguments, and a candidate
-advantage bound. Neither document is an accepted proof or permission to implement
-the candidate in legacy paths without fresh review.
+`docs/remediation/C3-H3-GAMES.md` contains the game sequence, straight-line
+EC-GGM extraction/query accounting, joint distribution arguments, and a candidate
+advantage bound. Review of `4ecd74d` confirmed the game order, distributions, and
+accounting subject to DD-1–DD-4; the revisions await line-by-line review. Neither
+document is an accepted proof or permission to implement the candidate in legacy
+paths without fresh review.
 
 The repo is a **three-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking), the transport

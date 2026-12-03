@@ -105,8 +105,9 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
 3. Can split-view privacy for P1–P4 be proved, or must every offline theorem
    retain the timing bound as a key-safety assumption?
 4. Is the [`C-3/H-3 game sequence`](./remediation/C3-H3-GAMES.md) valid hop by
-   hop: public bad-event checks, global concurrent forking, exact OHM joint
-   distributions, abort/query accounting, and the `Q_X` Theorem-3 reduction?
+   hop: public bad-event checks, straight-line EC-GGM extraction, exact OHM joint
+   distributions, abort/query accounting with capped `U`, and the `Q_X` Theorem-3
+   reduction?
 5. The isolated signed-private-message complaint rule is confirmed at `9c34f8f`;
    can it be composed under the explicit CC-1 defense-revelation/timing assumption,
    and how should H-4 blame tokens bind the same reveals, commitments, sessions,
@@ -169,11 +170,13 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-03-bb1-h2-remediation-changelog.md`](./reviews/2026-12-03-bb1-h2-remediation-changelog.md) — signed private-message evidence, framing-free defense outcomes, and regression evidence.
 - [`reviews/2026-12-03-cc1-review.md`](./reviews/2026-12-03-cc1-review.md) — BB-1/H-2 confirmation and the CC-1 public-defense/timing key-safety consequence.
 - [`reviews/2026-12-03-c3-h3-games-changelog.md`](./reviews/2026-12-03-c3-h3-games-changelog.md) — cover note and review scope for the C-3/H-3 game-sequence/query-accounting proof draft.
+- [`reviews/2026-12-03-dd-review.md`](./reviews/2026-12-03-dd-review.md) — conditional game-sequence assessment and DD-1–DD-4 soundness/state/sign/`U` findings.
+- [`reviews/2026-12-03-dd-remediation-changelog.md`](./reviews/2026-12-03-dd-remediation-changelog.md) — straight-line EC-GGM extraction and DD-1–DD-4 responses for line-by-line review.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 8 asynchronous online-signing, scheduled offline-broadcast, and public complaint-evidence repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
 - [`remediation/C3-H3.md`](./remediation/C3-H3.md) — full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation; Z-1–Z-4 are closed at the design level.
-- [`remediation/C3-H3-GAMES.md`](./remediation/C3-H3-GAMES.md) — unreviewed G0–G6 proof draft with public bad events, global concurrent forking, exact `(v,R)`/P4/signing distributions, abort/query accounting, and the assembled candidate bound.
+- [`remediation/C3-H3-GAMES.md`](./remediation/C3-H3-GAMES.md) — G0–G6 proof draft with public bad events, straight-line EC-GGM extraction, exact `(v,R)`/P4/signing distributions, capped abort/query accounting, and the assembled candidate bound; DD-1–DD-4 revisions await line-by-line review.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

@@ -37,9 +37,10 @@ the external break, and the remediation work—not as a usable threshold wallet.
    construction, `OpenPower`/product proofs, and external-challenge simulation.
    Z-1–Z-4 are closed at the design level. The
    **[game sequence and query-accounting draft](./docs/remediation/C3-H3-GAMES.md)**
-   now supplies explicit hybrids, joint distributions, forking bounds, and the
-   candidate advantage expression; it awaits review and is not an accepted
-   unforgeability proof.
+   supplies explicit hybrids, joint distributions, straight-line EC-GGM extraction,
+   and the candidate advantage expression. Review of `4ecd74d` found no flaw in the
+   game order, distributions, or query accounting; DD-1–DD-4 revisions await
+   line-by-line review. This is not an accepted unforgeability proof.
 6. **[Implementation review](./docs/reviews/2026-12-02-remediation-implementation-review.md)**
    and **[Y/Z response changelog](./docs/reviews/2026-12-02-yz-remediation-changelog.md)** —
    Y-1–Y-5 implementation findings, fixes and remaining boundaries, plus the
@@ -50,8 +51,8 @@ the external break, and the remediation work—not as a usable threshold wallet.
    artifacts, and reproduction commands.
 
 The initial freeze left legacy protocol code unchanged. C-1/H-1 now have an
-isolated reference implementation; C-3/H-3 have a candidate design, an unreviewed
-game-based proof draft, and algebraic Lean evidence only. Medium and low findings
+isolated reference implementation; C-3/H-3 have a candidate design, a proof draft
+under line-by-line review, and algebraic Lean evidence only. Medium and low findings
 remain queued behind the cryptographic model repair.
 
 **Contents:** [Security status](#security-status-external-review) ·

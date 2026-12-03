@@ -121,10 +121,12 @@ change to make that view simulatable. The candidate is
 proof-carrying `OpenPower`, Pedersen product proofs, and a simulator that never
 learns the external key or nonce. External review judges the plan conditionally
 sound with Z-1–Z-4 met at the design level. The
-[game-sequence draft](./remediation/C3-H3-GAMES.md) now supplies explicit hybrids,
-query counts, and a candidate bound, but remains unreviewed. Its Lean module checks
-algebraic equations only. This is not an accepted reduction or a security-status
-upgrade. Packed mode, legacy complaint
+[game-sequence draft](./remediation/C3-H3-GAMES.md) supplies explicit hybrids,
+query counts, and a candidate bound. Review of `4ecd74d` found no flaw in its game
+order, distributions, or accounting, subject to DD-1–DD-4. The current revision
+uses straight-line EC-GGM extraction and addresses those findings; the revisions
+await line-by-line review. Its Lean module checks algebraic equations only. This is
+not an accepted reduction or a security-status upgrade. Packed mode, legacy complaint
 paths, blame tokens, storage lifecycle, and medium/low implementation findings
 remain separate remediation work.
 

@@ -8,8 +8,8 @@
 > below is therefore **historical**, not a current claim. The authoritative
 > ledger is [`../PROOF_STATUS.md`](../PROOF_STATUS.md); the report is
 > [`../reviews/2026-12-01-external-review.md`](../reviews/2026-12-01-external-review.md).
-> Do not cite this document as a valid security proof. The separate, still-
-> unreviewed full-hiding-commitment candidate is
+> Do not cite this document as a valid security proof. The separate full-hiding-
+> commitment candidate and its proof draft are under external review at
 > [`../remediation/C3-H3.md`](../remediation/C3-H3.md); the old Path A below,
 > which changes only `⟦x⟧`, does not by itself remove the `u/z` auxiliary view.
 
