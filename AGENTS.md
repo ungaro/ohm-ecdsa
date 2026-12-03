@@ -25,7 +25,11 @@ EC-GGM extraction/query accounting, joint distribution arguments, and a candidat
 advantage bound. Review of `4ecd74d` confirmed the game order, distributions, and
 accounting subject to DD-1–DD-4; the revisions await line-by-line review. Neither
 document is an accepted proof or permission to implement the candidate in legacy
-paths without fresh review.
+paths without fresh review. `docs/remediation/H4.md` and
+`remediation/src/evidence.rs` add an unreviewed, isolated H-4 token candidate:
+both the Feldman reveal and offending share are signed envelopes bound by
+sid/phase/round/sender/receiver, with no detached commitment. The legacy token
+and auditor remain forgeable and unchanged.
 
 The repo is a **three-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking), the transport
@@ -205,8 +209,8 @@ reference profile with `-p ohm-ecdsa-remediation`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
-- `cargo test -p ohm-ecdsa-remediation` — 25 isolated C-1/H-1/H-2 reference tests
-  (24 integration + one internal completion mutation):
+- `cargo test -p ohm-ecdsa-remediation` — 30 isolated C-1/H-1/H-2/H-4 reference
+  tests (29 integration + one internal completion mutation):
   executing scheduled DKG→presign→certified-sign full arc, cross-message C-1
   attacks at 2-of-3/3-of-5/4-of-7, backup-before-id restore, certificate
   mutations and wrong-field pool-poisoning control, coordinator-burn guard,
@@ -218,7 +222,9 @@ reference profile with `-p ohm-ecdsa-remediation`.
   vector rejection, signed bad-share evidence with correct-defense framing
   controls, false complaints with valid/withheld/wrong-slot/wrongly-signed
   evidence resolving without accuser blame, and missing-share defense recovery
-  with a valid signature;
+  with a valid signature; H-4 genuine-bad-share evidence, original detached-
+  commitment/cross-session forgeries, correctly signed binding mutations,
+  envelope/payload shapes, registry failures, and token decoder mutations;
   wrong-node/key/session/tampered/duplicate
   completion capabilities,
   and fixed-schedule/admission mutations. See `remediation/README.md` for the
@@ -485,7 +491,8 @@ transport companion in `node/` (same layering convention under
 pool manager, `setup/` committee ceremonies, `store/` durability + key
 protection); and the isolated remediation crate (`remediation/src/`:
 `intent.rs` certified signing and capabilities, `broadcast.rs`/`schedule.rs`
-slot primitives, and `offline.rs` executing reference DKG/presign). Each
+slot primitives, `offline.rs` executing reference DKG/presign, and `evidence.rs`
+the isolated signed-reveal H-4 token). Each
 crate's `lib.rs` declares its layer
 modules and re-exports each building-block module FLAT
 (`pub use primitives::{dleq, open, shamir, vss};`,

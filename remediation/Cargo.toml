@@ -3,7 +3,7 @@ name = "ohm-ecdsa-remediation"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Isolated C-1/H-1 remediation state machines for OHM-ECDSA"
+description = "Isolated security-remediation state machines and evidence for OHM-ECDSA"
 rust-version = "1.75"
 
 [dependencies]

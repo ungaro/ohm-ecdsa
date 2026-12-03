@@ -87,7 +87,7 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 | Legacy one-round S1 signing | **PROHIBITED** until certified agreed intent, durable at-most-once acknowledgement, and burn-before-release (C-1) |
 | Current echo acceptor | **NOT CONSISTENT** at `n = 2T−1` (H-1) |
 | Legacy core/node complaint arbitration | **FRAMING-FAULTY** (H-2); isolated signed-evidence repair confirmed at `9c34f8f`, subject to CC-1 timing assumption |
-| Current blame-token verifier | **FORGEABLE** against an honest dealer (H-4) |
+| Legacy blame-token verifier | **FORGEABLE** against an honest dealer (H-4); an isolated signed-reveal token repair exists but is unreviewed and unintegrated |
 | HD tweaks and re-randomization | **OUTSIDE ANY THEOREM** (M-8; G1 remains open) |
 | Testnet/frontend demonstrations | **HISTORICAL INTEROPERABILITY ONLY**, not safe signing evidence |
 
@@ -116,9 +116,10 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views. An executing in-process DKG/presign driver and 25 remediation
-   tests now exist, including signed-evidence complaint/framing controls, but do
-   not cover the complete matrix or repair the legacy node;
+   split views. An executing in-process DKG/presign driver and 30 remediation
+   tests now exist, including signed-evidence complaint/framing controls and the
+   isolated H-4 token forgery/mutation matrix, but do not cover the complete matrix
+   or repair the legacy node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,
    with running-machine rollback excluded or handled by external monotonic
    state, and with offline timing retained as a key-safety assumption unless a
@@ -126,8 +127,9 @@ A future status upgrade requires, in order:
 4. a valid C2/C5 strategy using either the actual auxiliary view or hiding
    commitments;
 5. composition of the reviewed isolated signed-private-message complaint rule
-   under its CC-1 timing assumption, plus authenticated, session-bound blame
-   tokens;
+   under its CC-1 timing assumption, plus review and integration of the isolated
+   [H-4 signed-reveal token candidate](./remediation/H4.md) and authenticated,
+   session-bound tokens for the remaining fault classes;
 6. correction of the remaining implementation/model findings;
 7. fresh independent cryptographic review.
 

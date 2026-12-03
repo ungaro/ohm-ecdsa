@@ -121,8 +121,8 @@ wire transport, fsynced store, measured `Δ_prep`, or production deployment clai
 
 ## 5. Verification artifacts
 
-- `cargo test --workspace`: **258 tests** at the documented revision — 123 core,
-  110 node, and 25 remediation. The core includes the F1–F8 blame matrix,
+- `cargo test --workspace`: **263 tests** at the documented revision — 123 core,
+  110 node, and 30 remediation. The core includes the F1–F8 blame matrix,
   property tests, deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.

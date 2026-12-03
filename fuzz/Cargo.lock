@@ -266,6 +266,18 @@ dependencies = [
  "k256",
  "libfuzzer-sys",
  "ohm-ecdsa",
+ "ohm-ecdsa-remediation",
+]
+
+[[package]]
+name = "ohm-ecdsa-remediation"
+version = "0.1.0"
+dependencies = [
+ "k256",
+ "ohm-ecdsa",
+ "rand",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

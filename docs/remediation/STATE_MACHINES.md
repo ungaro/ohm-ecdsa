@@ -5,8 +5,9 @@ exists in `remediation/`, with no mesh integration, production store, or global
 security theorem. This document makes the transitions in
 [`C1-H1.md`](./C1-H1.md) explicit. Revision 8 adds signed-private-message
 complaint evidence to the isolated driver. It does not lift the repository's
-UNSOUND status, change the framing-faulty legacy paths, or repair C2/C5, H-4,
-packed mode, or other withdrawn claims.
+UNSOUND status, change the framing-faulty legacy paths, or repair C2/C5, legacy
+H-4, packed mode, or other withdrawn claims. The separate H-4 token candidate is
+unreviewed and is not a state-machine transition in this document.
 
 ## 1. Conventions
 
@@ -241,7 +242,8 @@ The verdict function receives only agreed complaint/defense values, the session
 configuration, public commitments, and the transport registry. It does not receive
 `private_wire` or any receiver-only original-share classification. This is the
 BB-1/H-2 repair confirmed in the isolated profile at `9c34f8f`, subject to I10/
-CC-1; it does not change the legacy core/node or the still-open H-4 token format.
+CC-1; it does not change the legacy core/node or its H-4 token format. The separate
+`H4.md`/`evidence.rs` candidate is unreviewed and unintegrated with these slots.
 
 ## 4. Offline session driver
 

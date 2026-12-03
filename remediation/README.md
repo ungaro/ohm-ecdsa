@@ -1,4 +1,4 @@
-# Isolated C-1/H-1 remediation profile
+# Isolated security-remediation profile
 
 > **Research code under review. The overall protocol remains UNSOUND.** This crate
 > does not make the legacy core or node safe, and it is not a deployable wallet.
@@ -84,9 +84,20 @@ broken pre-review flows.
   defense/adjudication round.
 - Fixed complaint/defense rounds with canonical empty values.
 
+### Bound dealt-share evidence (`src/evidence.rs`)
+
+- `DealtShareBlameToken` carries a signed reveal envelope and signed private-share
+  envelope for one dealer, with no detached commitment field.
+- Offline verification binds phase, sid, logical round, dealer, receiver,
+  broadcast/P2P shape, payload fields, and both registry signatures before
+  requiring the share to fail against the signed reveal's commitment.
+- Versioned canonical encoding, exact-consumption decoding, and one-call audit.
+- This H-4 candidate is unreviewed and unintegrated with the legacy auditor and
+  the offline driver's distinct `PrivateMessage`/`Chain` evidence.
+
 ## Negative and mutation evidence
 
-The remediation suite currently has 25 tests (24 integration tests plus one
+The remediation suite currently has 30 tests (29 integration tests plus one
 internal completion-capability mutation test) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
@@ -110,6 +121,10 @@ internal completion-capability mutation test) covering:
 - BB-1/H-2 signed-evidence adjudication for bad DKG shares and triple re-shares,
   including a correct-defense framing attempt; false complaints with valid,
   withheld, wrong-slot, or wrongly signed evidence complete without accuser blame;
+- H-4 dealt-share tokens: a genuine bad signed share audits offline, while the
+  original correct-share/detached-commitment forgery, correctly signed cross-slot
+  and wrong-sender combinations, envelope/payload mutations, duplicate registries,
+  truncation, bad phases, and trailing bytes are rejected;
 - valid defense recovery of multiple missing private inputs, followed by a valid
   certified signature (AA-3);
 - wrong-node, wrong-key, unadmitted-session, tampered-record, and duplicate
@@ -136,8 +151,12 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   an id is required for the per-id rollback argument; collective rollback needs a
   separate per-record/fresh-nonce proof.
 - **All other findings remain open**, including C-3 unforgeability, legacy H-2
-  complaint framing, H-4, packed mode, and the first review's medium items. The
-  isolated evidence rule is a candidate repair, not a global C3 upgrade. The
+  complaint framing, legacy H-4, packed mode, and the first review's medium items.
+  `evidence.rs` implements the isolated H-4 candidate in
+  `../docs/remediation/H4.md`: it is not wired into the legacy auditor or this
+  driver's distinct `PrivateMessage`/`Chain` wire shape, and does not cover
+  Pedersen pairs. The isolated evidence rule is a candidate repair, not a global
+  C3 upgrade. The
   C-3/H-3 construction and proof plan in
   [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) is judged
   conditionally sound as a plan with Z-1–Z-4 met at the design level. The

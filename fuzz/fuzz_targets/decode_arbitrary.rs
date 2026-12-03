@@ -6,6 +6,7 @@ use libfuzzer_sys::fuzz_target;
 use ohm_ecdsa::dkg::{DkgBcast1, DkgBcast2, DkgP2P};
 use ohm_ecdsa::transport::{Decode, DkgMessage, Encode, Envelope, SignedEnvelope};
 use ohm_ecdsa::vss::FeldmanCommitment;
+use ohm_ecdsa_remediation::evidence::DealtShareBlameToken;
 
 // Every Decode impl fed with the input AND every prefix of it (split
 // points at every byte offset): no panic, no out-of-bounds read, and a
@@ -31,7 +32,11 @@ fuzz_target!(|data: &[u8]| {
     // The all-prefixes loop is quadratic for large inputs; the decoders
     // see unbounded lengths via the length prefixes anyway, so cap the
     // raw input (libFuzzer's default max_len is far below this).
-    let data = if data.len() > 4096 { &data[..4096] } else { data };
+    let data = if data.len() > 4096 {
+        &data[..4096]
+    } else {
+        data
+    };
     check::<Scalar>(data);
     check::<ProjectivePoint>(data);
     check::<Signature>(data);
@@ -42,4 +47,5 @@ fuzz_target!(|data: &[u8]| {
     check::<DkgMessage>(data);
     check::<Envelope<DkgMessage>>(data);
     check::<SignedEnvelope<DkgMessage>>(data);
+    check::<DealtShareBlameToken>(data);
 });

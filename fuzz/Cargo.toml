@@ -19,6 +19,9 @@ k256 = { version = "0.13", features = ["ecdsa", "sha256"] }
 [dependencies.ohm-ecdsa]
 path = ".."
 
+[dependencies.ohm-ecdsa-remediation]
+path = "../remediation"
+
 [[bin]]
 name = "decode_dkg_message"
 path = "fuzz_targets/decode_dkg_message.rs"

@@ -111,7 +111,10 @@ of the system depends:
   framing fault or H-4. CC-1 additionally records that a defense publishes the
   complainant's share. A delayed honest private input can therefore expose a
   dealer polynomial or joint secret once timing fails, so adopt-and-continue is
-  explicitly covered by the offline key-safety assumption.
+  explicitly covered by the offline key-safety assumption. A separate, unreviewed
+  [H-4 candidate](./remediation/H4.md) now binds each dealt-share token to the
+  dealer's signed reveal and signed private-share envelopes; the legacy token and
+  auditor remain forgeable and unchanged.
 
 No protocol implementation should begin from the legacy acceptor or legacy S1
 flow. After C-1/H-1 are specified and independently checked, the cryptographic
