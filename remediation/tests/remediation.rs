@@ -1,4 +1,4 @@
-//! Negative and mutation tests for the isolated C-1/H-1 remediation profile.
+//! Negative and mutation tests for the isolated C-1/H-1/H-2 remediation profile.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use ohm_ecdsa_remediation::intent::{
     compute_committee_root, key_id, Certificate, CertifiedNode, CertifiedShare, IntentAck,
     PersistentSnapshot, SignIntent, SignedAck, SignedIntent,
 };
-use ohm_ecdsa_remediation::offline::{self, OfflineFault};
+use ohm_ecdsa_remediation::offline::{self, ComplaintEvidenceFault, OfflineFault};
 use ohm_ecdsa_remediation::schedule::{
     IdRange, PrivateMessage, PrivateOutcome, PrivateSlot, SessionConfig, VssSchedule, NO_COMPLAINT,
     NO_DEFENSE, PRESIGN_SLOT_COUNT,
@@ -265,7 +265,7 @@ fn silent_and_equivocating_offline_senders_never_create_provenance() {
 }
 
 #[test]
-fn bad_private_share_reaches_defense_then_aborts_without_provenance() {
+fn bad_private_share_evidence_blames_dealer_without_defense() {
     let (x, nodes, result) = faulted_presign(OfflineFault::BadPrivateShare {
         round: 2,
         from: 1,
@@ -275,11 +275,34 @@ fn bad_private_share_reaches_defense_then_aborts_without_provenance() {
         Err(RemediationError::ProtocolAbort(abort)) => {
             assert_eq!(abort.phase, Phase::Triples);
             assert_eq!(abort.blamed, vec![1]);
-            assert_eq!(abort.detail, "missing or invalid defense");
+            assert_eq!(abort.detail, "authenticated private share is invalid");
         }
-        other => panic!("expected adjudicated dealer abort, got {other:?}"),
+        other => panic!("expected evidence-based dealer abort, got {other:?}"),
     }
     assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+}
+
+#[test]
+fn correct_defense_cannot_reframe_bad_signed_private_share() {
+    // The original H-2 attack: the privately dealt scalar is wrong, but the
+    // dealer retains a correct public defense. Signed evidence must blame the
+    // dealer before that defense can be used to accuse the honest receiver.
+    for round in [2, 9] {
+        let (x, nodes, result) = faulted_presign(OfflineFault::FramingPrivateShare {
+            round,
+            from: 1,
+            to: 2,
+        });
+        match result {
+            Err(RemediationError::ProtocolAbort(abort)) => {
+                assert_eq!(abort.phase, Phase::Triples);
+                assert_eq!(abort.blamed, vec![1]);
+                assert_eq!(abort.detail, "authenticated private share is invalid");
+            }
+            other => panic!("expected H-2 dealer attribution, got {other:?}"),
+        }
+        assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+    }
 }
 
 #[test]
@@ -317,25 +340,30 @@ fn wrong_degree_and_empty_triple_deals_blame_dealer_without_panicking() {
 }
 
 #[test]
-fn false_complaint_and_malformed_payload_are_attributed() {
-    let (x, nodes, result) = faulted_presign(OfflineFault::FalseComplaint {
-        round: 3,
-        accuser: 2,
-        dealer: 1,
-    });
-    match result {
-        Err(RemediationError::ProtocolAbort(abort)) => {
-            assert_eq!(abort.phase, Phase::Triples);
-            assert_eq!(abort.blamed, vec![2]);
-            assert_eq!(
-                abort.detail,
-                "false accusation: the original private share verifies"
-            );
-        }
-        other => panic!("expected false-accuser attribution, got {other:?}"),
+fn false_complaints_are_repaired_without_accuser_blame() {
+    // A corrupt receiver may publish its valid original share, claim the share
+    // was missing, or supply wrong-slot/wrongly-signed evidence. None proves a
+    // bad original, so every case resolves through a valid defense without blame.
+    for evidence in [
+        ComplaintEvidenceFault::Original,
+        ComplaintEvidenceFault::Withheld,
+        ComplaintEvidenceFault::WrongSlot,
+        ComplaintEvidenceFault::WrongSigner,
+    ] {
+        let (x, nodes, result) = faulted_presign(OfflineFault::FalseComplaint {
+            round: 3,
+            accuser: 2,
+            dealer: 1,
+            evidence,
+        });
+        let digests = result.expect("valid defense resolves false complaint");
+        assert!(digests.windows(2).all(|pair| pair[0] == pair[1]));
+        assert!(nodes.iter().all(|node| node.has_live(key_id(&x), 1)));
     }
-    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+}
 
+#[test]
+fn malformed_payload_is_attributed() {
     let (x, nodes, result) = faulted_presign(OfflineFault::MalformedBroadcast {
         round: 1,
         sender: 2,
@@ -411,7 +439,7 @@ fn missing_private_inputs_are_repaired_and_sign_without_blame() {
     nodes[0]
         .verify_and_combine(&intent, &certificate, &shares)
         .unwrap();
-    // AA-3 is repaired; the broader H-2 evidence/framing review remains open.
+    // AA-3 and the no-evidence branch of BB-1/H-2 are repaired.
 }
 
 #[test]

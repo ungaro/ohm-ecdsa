@@ -3,7 +3,7 @@
 > **Research code under review. The overall protocol remains UNSOUND.** This crate
 > does not make the legacy core or node safe, and it is not a deployable wallet.
 
-This third workspace crate implements the revision-7 state machines without
+This third workspace crate implements the revision-8 state machines without
 exposing a legacy raw-record signing API. It is intentionally separate from the
 broken pre-review flows.
 
@@ -50,9 +50,15 @@ broken pre-review flows.
 - Every broadcast is decided by per-receiver `DolevStrongSlot` instances with
   relay delays and agreement checks. Every dealt/re-shared scalar crosses a
   signed `PrivateSlot`; complaint and defense rounds run even when empty.
+  Complaints carry the complete signed original private message when available.
+- Authenticated malformed or commitment-invalid original shares blame the dealer
+  before a defense can reframe the receiver. Otherwise a valid public defense is
+  adopted with no accuser blame; a missing or invalid defense blames the dealer.
+  The verdict function receives no private inbox or receiver-only classification.
 - Silent/equivocating senders and bad private shares fail without creating live
-  provenance. A bad share is tested through defense adjudication, not an early
-  silent abort. H-2 complaint framing semantics remain open.
+  provenance. False complaints, including false missing-input claims, resolve
+  through valid defenses without blaming either party. This is the isolated BB-1/
+  H-2 candidate repair; the legacy core/node paths remain framing-faulty.
 - This is an in-process reference orchestrator, not strict process separation or
   a production network. Its internal payload codec is bounded and canonical, but
   is not a deployed wire interface.
@@ -74,7 +80,7 @@ broken pre-review flows.
 
 ## Negative and mutation evidence
 
-The remediation suite currently has 23 tests (22 integration tests plus one
+The remediation suite currently has 25 tests (24 integration tests plus one
 internal completion-capability mutation test) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
@@ -93,10 +99,13 @@ internal completion-capability mutation test) covering:
 - silent senders, full-length early chains, candidate floods, early private input,
   missing private input, fixed empty complaints/defenses, and sid separation;
 - executing-driver silent/equivocating/malformed broadcast failures, high-degree
-  and empty triple commitments blamed to their dealer, false complaints, and bad
-  private shares, all without live-record insertion;
+  and empty triple commitments blamed to their dealer, and bad private shares,
+  all without live-record insertion;
+- BB-1/H-2 signed-evidence adjudication for bad DKG shares and triple re-shares,
+  including a correct-defense framing attempt; false complaints with valid,
+  withheld, wrong-slot, or wrongly signed evidence complete without accuser blame;
 - valid defense recovery of multiple missing private inputs, followed by a valid
-  certified signature (AA-3); broader H-2 evidence/framing remains open;
+  certified signature (AA-3);
 - wrong-node, wrong-key, unadmitted-session, tampered-record, and duplicate
   completion capabilities, plus fixed-schedule/id-range/key/epoch/start-time
   admission mutations.
@@ -119,12 +128,14 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   and no snapshot/clone/fork of a running node. At least one honest node retaining
   an id is required for the per-id rollback argument; collective rollback needs a
   separate per-record/fresh-nonce proof.
-- **All other findings remain open**, including C-3 unforgeability, H-2 complaint
-  framing, H-3, H-4, packed mode, and the first review's medium items. The
+- **All other findings remain open**, including C-3 unforgeability, legacy H-2
+  complaint framing, H-4, packed mode, and the first review's medium items. The
+  isolated evidence rule is a candidate repair, not a global C3 upgrade. The
   C-3/H-3 construction and proof plan in
-  [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) was judged
-  conditionally sound as a plan at `7e62f19`, subject to Z-1–Z-4; its responsive
-  revisions await review. No Pedersen protocol code is implemented here.
+  [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) is judged
+  conditionally sound as a plan with Z-1–Z-4 met at the design level; the actual
+  game-based proof remains unwritten. No Pedersen protocol code is implemented
+  here.
 
 ## Run
 

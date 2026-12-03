@@ -1,11 +1,12 @@
 # Normative Remediation State Machines — Draft for Review
 
-**Status:** revision-7 design companion; an isolated reference implementation
+**Status:** revision-8 design companion; an isolated reference implementation
 exists in `remediation/`, with no mesh integration, production store, or global
 security theorem. This document makes the transitions in
-[`C1-H1.md`](./C1-H1.md) explicit. It does not lift the repository's UNSOUND
-status and does not repair H-2 complaint framing, C2/C5, packed mode, or other
-withdrawn claims.
+[`C1-H1.md`](./C1-H1.md) explicit. Revision 8 adds signed-private-message
+complaint evidence to the isolated driver. It does not lift the repository's
+UNSOUND status, change the framing-faulty legacy paths, or repair C2/C5, H-4,
+packed mode, or other withdrawn claims.
 
 ## 1. Conventions
 
@@ -121,8 +122,9 @@ undetected violation invalidates the offline security claim.
 | Defense broadcast | its fixed round's `O_k` | `O_k + T·W` | Dealer broadcasts canonical `Defenses(∅)` |
 
 Complaint formation waits for the preceding private-input deadline. Complaint
-and defense slots occupy fixed subsequent protocol rounds. The schedule supplies
-no framing-free complaint-arbitration claim; H-2 remains open.
+and defense slots occupy fixed subsequent protocol rounds. The arbitration rule
+in §3.4 uses only agreed complaint evidence and public commitments; it never
+consults a receiver's private inbox.
 
 ### 3.2 Dolev–Strong broadcast slot
 
@@ -212,8 +214,34 @@ prepares them during that round's `Δ_prep` gap and sends by the round origin.
 Silence yields `⊥`; empty complaint/defense values do not remove or renumber the
 round. Finalization occurs only after the defense round's outcomes persist.
 
-The arbitration predicate that consumes these values must be reviewed separately
-for H-2. Scheduling alone does not establish blame soundness.
+Each complaint entry has this normative shape:
+
+```text
+Complaint {
+    dealer,
+    evidence: Option<PrivateMessage>,  -- complete signed original P2P input
+}
+```
+
+The evidence is valid for this complaint only when its `sid`, private-input round,
+`from = dealer`, and `to = accuser` fields match exactly and its signature verifies
+under the accused dealer's registered transport key. Every party applies this
+rule to the agreed complaint broadcast:
+
+1. **Authenticated bad original:** valid envelope and signature, but malformed or
+   wrong-type/wrong-party payload, or a share failing the dealer's public Feldman
+   commitment → blame the dealer and abort before defense adjudication.
+2. **No proof of a bad original:** absent evidence, invalid signature, wrong slot,
+   or a validly signed share that verifies → no evidence-based blame.
+3. **Defense:** for every case in (2), the dealer's fixed defense must contain the
+   correct share. A valid share is adopted and execution continues with **no
+   accuser blame**; a missing or invalid defense blames the dealer.
+
+The verdict function receives only agreed complaint/defense values, the session
+configuration, public commitments, and the transport registry. It does not receive
+`private_wire` or any receiver-only original-share classification. This is the
+BB-1/H-2 candidate repair in the isolated profile, not a claim about the legacy
+core/node or the still-open H-4 token format.
 
 ## 4. Offline session driver
 
@@ -229,10 +257,14 @@ ACTIVE(k)
          └─ erase partial secrets ─→ ABORTED
 
 COMPLAINT_PENDING(j+2)
-  └─ broadcast complaint or Complaints(∅), then participate in fixed defense
-     round j+3 and persist adjudication
-        ├─ valid defense supplies the required correct share ─→ PREPARING(next)
-        └─ unresolved/invalid/missing defense ─→ erase partial secrets → ABORTED
+  └─ broadcast complaint with signed original-message evidence, or Complaints(∅),
+     then participate in fixed defense round j+3 and persist adjudication
+        ├─ authenticated malformed/commitment-invalid original
+        │      └─ blame dealer; erase partial secrets ─→ ABORTED
+        ├─ otherwise valid defense supplies the required correct share
+        │      └─ adopt without accuser blame ─→ PREPARING(next)
+        └─ unresolved/invalid/missing defense
+               └─ blame dealer; erase partial secrets → ABORTED
 
 PREPARING(k+1)
   └─ next payload signed and sent no later than O_(k+1)
@@ -244,9 +276,10 @@ ACTIVE(last) with valid final outputs
 
 A missing or invalid private dealt share therefore does **not** make the receiver
 silent before the complaint round. It creates a complaint for round `j+2`; any
-abort follows the fixed defense/adjudication round. Other unrecoverable broadcast
-failures still abort immediately. The scheduling and continuation rule does not
-assert that the adjudication itself is framing-free.
+abort follows the fixed defense/adjudication round unless signed evidence already
+proves the dealer's original input invalid. Other unrecoverable broadcast failures
+still abort immediately. Public evidence and the no-accuser-blame defense rule are
+part of adjudication; scheduling alone would not establish framing-freeness.
 
 At `O_k + T·W`, the node persists round `k`. The next origin is
 `O_(k+1) = O_k + T·W + Δ_prep`, leaving exactly the preparation gap. The sender
@@ -454,6 +487,9 @@ artifacts retain every model boundary below; they do not prove Rust conformance.
 - **I12 — Secret erasure.** Secrets are erased after share computation and on
   terminal burn, abandonment, refresh, or `ack_ttl` expiry; only public
   verification context may remain.
+- **I13 — Public complaint adjudication.** Every complaint verdict is the same
+  deterministic function of agreed signed evidence, defenses, public commitments,
+  and the registry at every party; no receiver-only state changes the verdict.
 
 I1–I5 do not establish ECDSA unforgeability, auxiliary-view privacy, nonce
 uniformity, complaint framing-freeness, or secure committee migration.
@@ -474,6 +510,10 @@ Before implementation is considered, tests must exercise at least:
 - early next-round chains, long presign jitter, silent P2P inputs producing
   complaints before adjudicated aborts, silent broadcast senders, empty
   complaints, empty defenses, and wrong-sid replay;
+- signed bad original shares with correct defenses, valid-share false complaints,
+  false missing-input claims, and wrong-slot/wrongly-signed evidence, proving
+  respectively dealer attribution and defense-based continuation without accuser
+  blame;
 - non-coordinator invalid/mismatched intents causing no burn, coordinator-signed
   versions burning and erasing, uncertified `ack_ttl` expiry erasing, the
   same record digest under a second id being rejected, and admission overlap

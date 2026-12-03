@@ -3,12 +3,13 @@
 //! This is a deterministic, in-process reference orchestrator, not a mesh or a
 //! production runtime. Every broadcast is decided by `DolevStrongSlot`, every
 //! dealt/re-shared scalar crosses an authenticated `PrivateSlot`, and complaint
-//! and defense rounds always execute. The core's Feldman, DLEQ, and verified-
-//! opening checks remain normative. H-2 complaint framing is not repaired here.
+//! and defense rounds always execute. Complaints carry the signed private message
+//! as publicly verifiable evidence; adjudication never reads a receiver's private
+//! inbox. The core's Feldman, DLEQ, and verified-opening checks remain normative.
 
 use std::collections::BTreeMap;
 
-use k256::ecdsa::{SigningKey, VerifyingKey};
+use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use k256::elliptic_curve::sec1::ToEncodedPoint;
 use k256::{AffinePoint, ProjectivePoint, Scalar};
 use rand::rngs::StdRng;
@@ -31,6 +32,19 @@ use crate::schedule::{
     MAX_ID_RANGE, PRESIGN_SLOT_COUNT,
 };
 use crate::{RemediationError, Result};
+
+/// Evidence choices for a false complaint in the test-only driver.
+#[derive(Clone, Copy, Debug)]
+pub enum ComplaintEvidenceFault {
+    /// Include the valid signed share that was actually received.
+    Original,
+    /// Falsely claim that no private input arrived.
+    Withheld,
+    /// Re-sign the payload for a different private-input round.
+    WrongSlot,
+    /// Sign the exact evidence fields with a different party's key.
+    WrongSigner,
+}
 
 /// Test-only fault injection for the executing reference driver.
 #[derive(Clone, Debug)]
@@ -61,15 +75,23 @@ pub enum OfflineFault {
         from: PartyId,
         to: PartyId,
     },
+    /// Send a bad signed share but retain the correct defense (the H-2 attack).
+    FramingPrivateShare {
+        round: u32,
+        from: PartyId,
+        to: PartyId,
+    },
     /// Re-share the product on a degree-(2T−2) polynomial, not degree T−1.
     BadTripleDegree { round: u32, dealer: PartyId },
     /// Broadcast a zero-length re-sharing commitment; must not panic.
     EmptyTripleDeal { round: u32, dealer: PartyId },
-    /// Accuse a dealer whose received private share actually verifies.
+    /// Accuse a dealer whose received private share actually verifies, choosing
+    /// whether to supply authentic, absent, wrong-slot, or wrongly signed evidence.
     FalseComplaint {
         round: u32,
         accuser: PartyId,
         dealer: PartyId,
+        evidence: ComplaintEvidenceFault,
     },
 }
 
@@ -204,11 +226,10 @@ pub fn run_presign_with_faults(
     Ok(digests)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OriginalShare {
-    Missing,
-    Invalid,
-    Valid,
+#[derive(Clone, Debug)]
+struct Complaint {
+    dealer: PartyId,
+    evidence: Option<PrivateMessage>,
 }
 
 type ShareAdoptions = Vec<(PartyId, PartyId, Scalar)>;
@@ -285,17 +306,57 @@ impl ScheduledDriver {
         })
     }
 
-    fn is_false_complaint(&self, round: u32, accuser: PartyId, dealer: PartyId) -> bool {
-        self.faults.iter().any(|fault| {
-            matches!(
-                fault,
-                OfflineFault::FalseComplaint {
-                    round: fault_round,
-                    accuser: fault_accuser,
-                    dealer: fault_dealer
-                } if *fault_round == round && *fault_accuser == accuser && *fault_dealer == dealer
-            )
+    fn false_complaint_evidence_fault(
+        &self,
+        round: u32,
+        accuser: PartyId,
+        dealer: PartyId,
+    ) -> Option<ComplaintEvidenceFault> {
+        self.faults.iter().find_map(|fault| match fault {
+            OfflineFault::FalseComplaint {
+                round: fault_round,
+                accuser: fault_accuser,
+                dealer: fault_dealer,
+                evidence,
+            } if *fault_round == round && *fault_accuser == accuser && *fault_dealer == dealer => {
+                Some(*evidence)
+            }
+            _ => None,
         })
+    }
+
+    fn false_complaint_evidence(
+        &self,
+        private_round: u32,
+        accuser: PartyId,
+        dealer: PartyId,
+        received: Option<&PrivateMessage>,
+        fault: ComplaintEvidenceFault,
+    ) -> Option<PrivateMessage> {
+        match fault {
+            ComplaintEvidenceFault::Original => received.cloned(),
+            ComplaintEvidenceFault::Withheld => None,
+            ComplaintEvidenceFault::WrongSlot => received.map(|message| {
+                PrivateMessage::sign(
+                    message.sid,
+                    private_round + 1,
+                    dealer,
+                    accuser,
+                    message.payload.clone(),
+                    &self.transport_keys[dealer - 1],
+                )
+            }),
+            ComplaintEvidenceFault::WrongSigner => received.map(|message| {
+                PrivateMessage::sign(
+                    message.sid,
+                    message.round,
+                    dealer,
+                    accuser,
+                    message.payload.clone(),
+                    &self.transport_keys[dealer % self.params.n],
+                )
+            }),
+        }
     }
 
     fn core(error: Error) -> RemediationError {
@@ -487,11 +548,13 @@ impl ScheduledDriver {
     }
 
     /// Execute every expected ordered pair through authenticated private slots.
+    /// The complete signed message is retained so a receiver can later publish it
+    /// as complaint evidence. No adjudicator needs access to this private map.
     fn private_round(
         &self,
         round: u32,
         messages: Vec<(PartyId, PartyId, OfflinePayload)>,
-    ) -> Result<Vec<BTreeMap<PartyId, OfflinePayload>>> {
+    ) -> Result<Vec<BTreeMap<PartyId, PrivateMessage>>> {
         let origin = self
             .config
             .origin(round)
@@ -522,6 +585,7 @@ impl ScheduledDriver {
                         } if *fault_round == round && *fault_from == from && *fault_to == to
                     )
                 });
+                let mut delivered = None;
                 if !dropped {
                     let payload = encoded.get(&(from, to)).ok_or_else(|| {
                         RemediationError::Protocol("missing driver private payload".into())
@@ -534,16 +598,16 @@ impl ScheduledDriver {
                         payload.clone(),
                         &self.transport_keys[from - 1],
                     );
-                    slot.receive(arrival, &message, &self.registry[&from]);
+                    if slot.receive(arrival, &message, &self.registry[&from]) {
+                        delivered = Some(message);
+                    }
                 }
                 match slot.outcome(deadline) {
-                    PrivateOutcome::Accepted(bytes) => {
-                        let payload = decode_payload(&bytes).ok_or_else(|| {
-                            RemediationError::Protocol(
-                                "accepted private payload is non-canonical".into(),
-                            )
+                    PrivateOutcome::Accepted(_) => {
+                        let message = delivered.ok_or_else(|| {
+                            RemediationError::Protocol("missing accepted private evidence".into())
                         })?;
-                        received.insert(from, payload);
+                        received.insert(from, message);
                     }
                     PrivateOutcome::Missing => {}
                     PrivateOutcome::Pending => {
@@ -586,19 +650,29 @@ impl ScheduledDriver {
             let (reveal, shares) = instance.reveal();
             reveals.push((instance.me, OfflinePayload::Dkg(DkgMessage::Reveal(reveal))));
             for mut share in shares {
-                if self.faults.iter().any(|fault| {
+                let original = share.share;
+                let bad_wire = self.faults.iter().any(|fault| {
                     matches!(
                         fault,
-                        OfflineFault::BadPrivateShare {
-                            round,
-                            from,
-                            to
-                        } if *round == reveal_round && *from == share.from && *to == share.to
+                        OfflineFault::BadPrivateShare { round, from, to }
+                        | OfflineFault::FramingPrivateShare { round, from, to }
+                            if *round == reveal_round && *from == share.from && *to == share.to
                     )
-                }) {
+                });
+                let bad_defense = self.faults.iter().any(|fault| {
+                    matches!(
+                        fault,
+                        OfflineFault::BadPrivateShare { round, from, to }
+                            if *round == reveal_round && *from == share.from && *to == share.to
+                    )
+                });
+                if bad_wire {
                     share.share += Scalar::ONE;
                 }
-                dealt.insert((share.from, share.to), share.share);
+                dealt.insert(
+                    (share.from, share.to),
+                    if bad_defense { share.share } else { original },
+                );
                 private.push((
                     share.from,
                     share.to,
@@ -637,50 +711,57 @@ impl ScheduledDriver {
             let mut mine = BTreeMap::new();
             let mut accused = Vec::new();
             for &dealer in &self.committee {
-                let valid = match private_wire[position].get(&dealer) {
+                let evidence = private_wire[position].get(&dealer).cloned();
+                let valid = match evidence
+                    .as_ref()
+                    .and_then(|message| decode_payload(&message.payload))
+                {
                     Some(OfflinePayload::Dkg(DkgMessage::Share(DkgP2P { from, to, share })))
-                        if *from == dealer && *to == me =>
+                        if from == dealer && to == me =>
                     {
-                        mine.insert(dealer, *share);
-                        r2[&dealer].com.verify_share(me, share)
+                        mine.insert(dealer, share);
+                        r2[&dealer].com.verify_share(me, &share)
                     }
-                    Some(_) => return Err(self.abort(phase, dealer, "malformed dealt share")),
-                    None => false,
+                    _ => false,
                 };
                 if !valid {
-                    accused.push(dealer);
+                    accused.push(Complaint { dealer, evidence });
                 }
             }
             for &dealer in &self.committee {
-                if self.is_false_complaint(complaint_round, me, dealer)
-                    && !accused.contains(&dealer)
+                if let Some(evidence_fault) =
+                    self.false_complaint_evidence_fault(complaint_round, me, dealer)
                 {
-                    accused.push(dealer);
+                    if !accused.iter().any(|complaint| complaint.dealer == dealer) {
+                        let evidence = self.false_complaint_evidence(
+                            reveal_round,
+                            me,
+                            dealer,
+                            private_wire[position].get(&dealer),
+                            evidence_fault,
+                        );
+                        accused.push(Complaint { dealer, evidence });
+                    }
                 }
             }
-            accused.sort_unstable();
+            accused.sort_by_key(|complaint| complaint.dealer);
             shares_for.push(mine);
             complaints.push(accused);
         }
         let adoptions = self.complaint_round_at(
             phase,
-            (complaint_round, defense_round),
+            (reveal_round, complaint_round, defense_round),
             &complaints,
             |dealer, accuser| dealt.get(&(dealer, accuser)).copied(),
-            |dealer, accuser, share| r2[&dealer].com.verify_share(accuser, share),
-            |accuser, dealer| match private_wire[accuser - 1].get(&dealer) {
-                None => OriginalShare::Missing,
-                Some(OfflinePayload::Dkg(DkgMessage::Share(DkgP2P { from, to, share })))
+            |dealer, accuser, payload| match payload {
+                OfflinePayload::Dkg(DkgMessage::Share(DkgP2P { from, to, share }))
                     if *from == dealer && *to == accuser =>
                 {
-                    if r2[&dealer].com.verify_share(accuser, share) {
-                        OriginalShare::Valid
-                    } else {
-                        OriginalShare::Invalid
-                    }
+                    Some(*share)
                 }
-                Some(_) => OriginalShare::Invalid,
+                _ => None,
             },
+            |dealer, accuser, share| r2[&dealer].com.verify_share(accuser, share),
         )?;
         for (accuser, dealer, share) in adoptions {
             shares_for[accuser - 1].insert(dealer, share);
@@ -703,28 +784,30 @@ impl ScheduledDriver {
         Ok(outputs)
     }
 
-    fn complaint_round_at<D, V, O>(
+    fn complaint_round_at<D, S, V>(
         &self,
         phase: Phase,
-        rounds: (u32, u32),
-        complaints: &[Vec<PartyId>],
+        rounds: (u32, u32, u32),
+        complaints: &[Vec<Complaint>],
         defense_for: D,
-        defense_verifies: V,
-        original_share: O,
+        evidence_share: S,
+        share_verifies: V,
     ) -> Result<ShareAdoptions>
     where
         D: Fn(PartyId, PartyId) -> Option<Scalar>,
+        S: Fn(PartyId, PartyId, &OfflinePayload) -> Option<Scalar>,
         V: Fn(PartyId, PartyId, &Scalar) -> bool,
-        O: Fn(PartyId, PartyId) -> OriginalShare,
     {
-        let (complaint_round, defense_round) = rounds;
+        let (private_round, complaint_round, defense_round) = rounds;
         let complaint_messages = self
             .committee
             .iter()
             .zip(complaints)
             .map(|(&party, list)| {
-                if list.windows(2).any(|w| w[0] >= w[1])
-                    || list.iter().any(|dealer| !self.committee.contains(dealer))
+                if list.windows(2).any(|w| w[0].dealer >= w[1].dealer)
+                    || list
+                        .iter()
+                        .any(|complaint| !self.committee.contains(&complaint.dealer))
                 {
                     Err(self.abort(phase, party, "non-canonical complaint set"))
                 } else {
@@ -737,8 +820,10 @@ impl ScheduledDriver {
         for (&accuser, payload) in &complaint_wire {
             match payload {
                 OfflinePayload::Complaints(list)
-                    if list.windows(2).all(|w| w[0] < w[1])
-                        && list.iter().all(|dealer| self.committee.contains(dealer)) =>
+                    if list.windows(2).all(|w| w[0].dealer < w[1].dealer)
+                        && list
+                            .iter()
+                            .all(|complaint| self.committee.contains(&complaint.dealer)) =>
                 {
                     complaint_sets.insert(accuser, list.clone());
                 }
@@ -746,11 +831,45 @@ impl ScheduledDriver {
             }
         }
 
+        // H-2: adjudicate only from the broadcast complaint. A complete signed
+        // private message for this exact slot is public evidence. If its payload
+        // is malformed or its share fails the public commitment, the dealer is
+        // blamed immediately; no correct defense can reframe that receiver.
+        // Missing, forged, wrong-slot, or valid-share evidence supports no blame.
+        for (&accuser, list) in &complaint_sets {
+            for complaint in list {
+                let dealer = complaint.dealer;
+                let Some(message) = &complaint.evidence else {
+                    continue;
+                };
+                if message.sid != self.config.sid()
+                    || message.round != private_round
+                    || message.from != dealer
+                    || message.to != accuser
+                    || !message.verify(&self.registry[&dealer])
+                {
+                    continue;
+                }
+                let share = decode_payload(&message.payload)
+                    .and_then(|payload| evidence_share(dealer, accuser, &payload));
+                match share {
+                    Some(share) if share_verifies(dealer, accuser, &share) => {}
+                    _ => {
+                        return Err(self.abort(
+                            phase,
+                            dealer,
+                            "authenticated private share is invalid",
+                        ))
+                    }
+                }
+            }
+        }
+
         let mut defense_messages = Vec::with_capacity(self.params.n);
         for &dealer in &self.committee {
             let mut defenses = Vec::new();
             for (&accuser, list) in &complaint_sets {
-                if list.contains(&dealer) {
+                if list.iter().any(|complaint| complaint.dealer == dealer) {
                     let share = defense_for(dealer, accuser).ok_or_else(|| {
                         self.abort(phase, dealer, "dealer lacks its dealt-share evidence")
                     })?;
@@ -771,36 +890,20 @@ impl ScheduledDriver {
             }
         }
 
-        // Adjudicate every complaint. A valid defense repairs a genuinely missing
-        // private input; it does not convert that receiver into a false accuser.
+        // Every unresolved complaint is repaired by a valid public defense. In
+        // particular, an accuser is never blamed: without evidence of a bad signed
+        // original, "missing" and "falsely alleged missing" are indistinguishable.
         let mut adoptions = Vec::new();
         for (&accuser, list) in &complaint_sets {
-            for &dealer in list {
+            for complaint in list {
+                let dealer = complaint.dealer;
                 let Some(OfflinePayload::Defenses(defenses)) = defense_wire.get(&dealer) else {
                     return Err(self.abort(phase, dealer, "malformed defense round"));
                 };
                 let defense = defenses.iter().find(|(party, _)| *party == accuser);
                 match defense {
-                    Some((_, share)) if defense_verifies(dealer, accuser, share) => {
-                        match original_share(accuser, dealer) {
-                            OriginalShare::Missing => {
-                                adoptions.push((accuser, dealer, *share));
-                            }
-                            OriginalShare::Invalid => {
-                                return Err(self.abort(
-                                    phase,
-                                    dealer,
-                                    "the dealer's authenticated private share is invalid",
-                                ));
-                            }
-                            OriginalShare::Valid => {
-                                return Err(self.abort(
-                                    phase,
-                                    accuser,
-                                    "false accusation: the original private share verifies",
-                                ));
-                            }
-                        }
+                    Some((_, share)) if share_verifies(dealer, accuser, share) => {
+                        adoptions.push((accuser, dealer, *share));
                     }
                     _ => {
                         return Err(self.abort(phase, dealer, "missing or invalid defense"));
@@ -878,17 +981,30 @@ impl ScheduledDriver {
                 })),
             ));
             for &receiver in &self.committee {
-                let mut share = polynomial.eval(receiver);
-                if self.faults.iter().any(|fault| {
+                let original = polynomial.eval(receiver);
+                let mut share = original;
+                let bad_wire = self.faults.iter().any(|fault| {
+                    matches!(
+                        fault,
+                        OfflineFault::BadPrivateShare { round, from, to }
+                        | OfflineFault::FramingPrivateShare { round, from, to }
+                            if *round == deal_round && *from == party && *to == receiver
+                    )
+                });
+                let bad_defense = self.faults.iter().any(|fault| {
                     matches!(
                         fault,
                         OfflineFault::BadPrivateShare { round, from, to }
                             if *round == deal_round && *from == party && *to == receiver
                     )
-                }) {
+                });
+                if bad_wire {
                     share += Scalar::ONE;
                 }
-                dealt.insert((party, receiver), share);
+                dealt.insert(
+                    (party, receiver),
+                    if bad_defense { share } else { original },
+                );
                 private.push((party, receiver, OfflinePayload::Reshare(share)));
             }
         }
@@ -932,48 +1048,51 @@ impl ScheduledDriver {
             let mut mine = BTreeMap::new();
             let mut accused = Vec::new();
             for &dealer in &self.committee {
-                let valid = match private_wire[position].get(&dealer) {
+                let evidence = private_wire[position].get(&dealer).cloned();
+                let valid = match evidence
+                    .as_ref()
+                    .and_then(|message| decode_payload(&message.payload))
+                {
                     Some(OfflinePayload::Reshare(share)) => {
-                        mine.insert(dealer, *share);
-                        deals[&dealer].verify_share(me, share)
+                        mine.insert(dealer, share);
+                        deals[&dealer].verify_share(me, &share)
                     }
-                    Some(_) => {
-                        return Err(self.abort(Phase::Triples, dealer, "malformed re-share"))
-                    }
-                    None => false,
+                    _ => false,
                 };
                 if !valid {
-                    accused.push(dealer);
+                    accused.push(Complaint { dealer, evidence });
                 }
             }
             for &dealer in &self.committee {
-                if self.is_false_complaint(complaint_round, me, dealer)
-                    && !accused.contains(&dealer)
+                if let Some(evidence_fault) =
+                    self.false_complaint_evidence_fault(complaint_round, me, dealer)
                 {
-                    accused.push(dealer);
+                    if !accused.iter().any(|complaint| complaint.dealer == dealer) {
+                        let evidence = self.false_complaint_evidence(
+                            deal_round,
+                            me,
+                            dealer,
+                            private_wire[position].get(&dealer),
+                            evidence_fault,
+                        );
+                        accused.push(Complaint { dealer, evidence });
+                    }
                 }
             }
-            accused.sort_unstable();
+            accused.sort_by_key(|complaint| complaint.dealer);
             mine_all.push(mine);
             complaints.push(accused);
         }
         let adoptions = self.complaint_round_at(
             Phase::Triples,
-            (complaint_round, defense_round),
+            (deal_round, complaint_round, defense_round),
             &complaints,
             |dealer, accuser| dealt.get(&(dealer, accuser)).copied(),
-            |dealer, accuser, share| deals[&dealer].verify_share(accuser, share),
-            |accuser, dealer| match private_wire[accuser - 1].get(&dealer) {
-                None => OriginalShare::Missing,
-                Some(OfflinePayload::Reshare(share)) => {
-                    if deals[&dealer].verify_share(accuser, share) {
-                        OriginalShare::Valid
-                    } else {
-                        OriginalShare::Invalid
-                    }
-                }
-                Some(_) => OriginalShare::Invalid,
+            |_, _, payload| match payload {
+                OfflinePayload::Reshare(share) => Some(*share),
+                _ => None,
             },
+            |dealer, accuser, share| deals[&dealer].verify_share(accuser, share),
         )?;
         for (accuser, dealer, share) in adoptions {
             mine_all[accuser - 1].insert(dealer, share);
@@ -1234,7 +1353,7 @@ fn scalar_maps(
 #[derive(Clone, Debug)]
 enum OfflinePayload {
     Dkg(DkgMessage),
-    Complaints(Vec<PartyId>),
+    Complaints(Vec<Complaint>),
     Defenses(Vec<(PartyId, Scalar)>),
     TripleDeal(Box<TripleDeal>),
     Reshare(Scalar),
@@ -1262,8 +1381,15 @@ impl OfflinePayload {
             Self::Complaints(list) => {
                 out.push(2);
                 out.extend_from_slice(&(list.len() as u64).to_be_bytes());
-                for dealer in list {
-                    out.extend_from_slice(&(*dealer as u64).to_be_bytes());
+                for complaint in list {
+                    out.extend_from_slice(&(complaint.dealer as u64).to_be_bytes());
+                    match &complaint.evidence {
+                        None => out.push(0),
+                        Some(message) => {
+                            out.push(1);
+                            encode_private_message(message, &mut out);
+                        }
+                    }
                 }
             }
             Self::Defenses(defenses) => {
@@ -1305,6 +1431,34 @@ impl OfflinePayload {
     }
 }
 
+fn encode_private_message(message: &PrivateMessage, out: &mut Vec<u8>) {
+    out.extend_from_slice(&message.sid);
+    out.extend_from_slice(&(message.round as u64).to_be_bytes());
+    out.extend_from_slice(&(message.from as u64).to_be_bytes());
+    out.extend_from_slice(&(message.to as u64).to_be_bytes());
+    out.extend_from_slice(&(message.payload.len() as u64).to_be_bytes());
+    out.extend_from_slice(&message.payload);
+    message.signature.encode(out);
+}
+
+fn decode_private_message(cursor: &mut Cursor<'_>) -> Option<PrivateMessage> {
+    let sid = cursor.take(32)?.try_into().ok()?;
+    let round = u32::try_from(cursor.u64()?).ok()?;
+    let from = usize::try_from(cursor.u64()?).ok()?;
+    let to = usize::try_from(cursor.u64()?).ok()?;
+    let payload_len = usize::try_from(cursor.u64()?).ok()?;
+    let payload = cursor.take(payload_len)?.to_vec();
+    let signature = cursor.value::<Signature>()?;
+    Some(PrivateMessage {
+        sid,
+        round,
+        from,
+        to,
+        payload,
+        signature,
+    })
+}
+
 fn decode_payload(bytes: &[u8]) -> Option<OfflinePayload> {
     let mut cursor = Cursor::new(bytes);
     cursor
@@ -1316,7 +1470,13 @@ fn decode_payload(bytes: &[u8]) -> Option<OfflinePayload> {
             let count = cursor.count()?;
             let mut list = Vec::new();
             for _ in 0..count {
-                list.push(usize::try_from(cursor.u64()?).ok()?);
+                let dealer = usize::try_from(cursor.u64()?).ok()?;
+                let evidence = match cursor.u8()? {
+                    0 => None,
+                    1 => Some(decode_private_message(&mut cursor)?),
+                    _ => return None,
+                };
+                list.push(Complaint { dealer, evidence });
             }
             OfflinePayload::Complaints(list)
         }

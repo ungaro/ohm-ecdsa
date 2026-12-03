@@ -56,7 +56,7 @@ interchangeable:
 | Lean model | `formal/` | Kernel-checked algebra, explicit curve/subgroup results, abstract state machines | Computational ROM/AGM/EC-GGM reductions |
 | Rust→Lean extraction | `proofs/` | Functional formulas and branches for selected pure Rust kernels | Whole-session, whole-crate, `k256`-internal, network, storage, or compiled-code equivalence |
 | Rust tests and fuzzing | `tests/`, `node/tests/`, `fuzz/` | Behavioral corroboration, fault attribution, regression detection | Cryptographic proof obligations |
-| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines and 11 negative tests | Mesh integration, fsynced storage, or production security |
+| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines, signed complaint evidence, and 25 negative tests | Mesh integration, fsynced storage, or production security |
 | Sage probe | `analysis/` | Small-scale empirical evidence about G1 and a positive control | A proof at secp256k1 scale |
 | EVM/frontend demos | `demo-evm/`, `frontend/` | End-to-end interoperability and interactive explanation | Mainnet readiness or protocol security |
 
@@ -104,12 +104,12 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
    chains accepted early and the earlier-honest-signer argument?
 3. Can split-view privacy for P1–P4 be proved, or must every offline theorem
    retain the timing bound as a key-safety assumption?
-4. Does the full-Pedersen candidate in
-   [`remediation/C3-H3.md`](./remediation/C3-H3.md) make every auxiliary-view
-   element simulatable from external `X`, `R`, and signatures, including P2/P4
-   correlations and signing blinding shares, with a valid Theorem-3 reduction?
-5. How should complaint evidence and blame tokens bind signed P2P shares,
-   reveals, commitments, sessions, and envelope slots without framing anyone?
+4. Can the accepted full-Pedersen plan in
+   [`remediation/C3-H3.md`](./remediation/C3-H3.md) be turned into a complete game
+   sequence with explicit query counts and the stated Theorem-3 reduction?
+5. Does the isolated signed-private-message complaint rule decide every verdict
+   from public evidence without framing accusers, and how should H-4 blame tokens
+   bind the same reveals, commitments, sessions, and envelope slots?
 
 These questions follow the confirmed break; they are not assertions that the
 current implementation is safe.
@@ -117,7 +117,7 @@ current implementation is safe.
 ## 5. Reproduce the public artifacts
 
 ```bash
-# Rust core + node + isolated remediation: 256 tests at the documented revision
+# Rust core + node + isolated remediation: 258 tests at the documented revision
 cargo test --workspace
 
 # Remediation profile only
@@ -164,7 +164,9 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-yz-remediation-changelog.md`](./reviews/2026-12-02-yz-remediation-changelog.md) — implementation corrections, the executing Y-4 reference driver/capability boundary, regression tests, and C-3/H-3 documentation responses.
 - [`reviews/2026-12-03-offline-driver-review.md`](./reviews/2026-12-03-offline-driver-review.md) — executed AA-1–AA-4 offline-driver findings and Z-3 source-verification request.
 - [`reviews/2026-12-03-aa-remediation-changelog.md`](./reviews/2026-12-03-aa-remediation-changelog.md) — degree checks, defense-based recovery, all-complaints adjudication, transcript binding, and pinned Theorem 3 evidence.
-- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 7 asynchronous online-signing and scheduled offline-broadcast repair.
+- [`reviews/2026-12-03-bb1-review.md`](./reviews/2026-12-03-bb1-review.md) — BB-1 private-state complaint-adjudication finding and confirmation that Z-1–Z-4 are closed.
+- [`reviews/2026-12-03-bb1-h2-remediation-changelog.md`](./reviews/2026-12-03-bb1-h2-remediation-changelog.md) — signed private-message evidence, framing-free defense outcomes, and regression evidence.
+- [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 8 asynchronous online-signing, scheduled offline-broadcast, and public complaint-evidence repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
 - [`remediation/C3-H3.md`](./remediation/C3-H3.md) — full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation plan for C-3/H-3; conditionally sound as a plan at `7e62f19`, with responsive Z revisions awaiting review.

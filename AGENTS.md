@@ -12,12 +12,13 @@ remediation**. External review confirmed key recovery, inconsistent broadcast,
 framing, and invalid proofs. Do not secure assets or present tests/demos as
 security evidence. Read `docs/SECURITY.md`, `docs/PROOF_STATUS.md`, and
 `docs/remediation/C1-H1.md` first; those documents override older claims in this
-guide and the protocol sources. The revision-7 C-1/H-1 design and normative
-`docs/remediation/STATE_MACHINES.md` have an isolated reference implementation.
-The C-3/H-3 full-Pedersen candidate is in `docs/remediation/C3-H3.md`; its
-`7e62f19` version was judged conditionally sound as a plan with Z-1–Z-4
-obligations, and the responsive revisions await review. It must not be treated as
-a proof or implemented in legacy paths.
+guide and the protocol sources. The revision-8 C-1/H-1 design and normative
+`docs/remediation/STATE_MACHINES.md` have an isolated reference implementation,
+including publicly decidable signed-private-share complaint evidence (BB-1/H-2).
+The C-3/H-3 full-Pedersen candidate in `docs/remediation/C3-H3.md` is judged
+conditionally sound as a plan with Z-1–Z-4 met at the design level; its actual
+proof remains unwritten. Neither candidate may be treated as a proof or
+implemented in legacy paths without fresh review.
 
 The repo is a **three-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking), the transport
@@ -197,8 +198,8 @@ reference profile with `-p ohm-ecdsa-remediation`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
-- `cargo test -p ohm-ecdsa-remediation` — 23 isolated C-1/H-1 reference tests
-  (22 integration + one internal completion mutation):
+- `cargo test -p ohm-ecdsa-remediation` — 25 isolated C-1/H-1/H-2 reference tests
+  (24 integration + one internal completion mutation):
   executing scheduled DKG→presign→certified-sign full arc, cross-message C-1
   attacks at 2-of-3/3-of-5/4-of-7, backup-before-id restore, certificate
   mutations and wrong-field pool-poisoning control, coordinator-burn guard,
@@ -207,8 +208,11 @@ reference profile with `-p ohm-ecdsa-remediation`.
   overflow/foreign-committee admission controls, T-1 boundary and short-window
   mutation, silent/full-length/flood DS cases, private/complaint scheduling, and
   executing-driver silent/equivocating/malformed broadcasts, triple degree/empty-
-  vector rejection, false complaints, bad-share aborts, and missing-share defense
-  recovery with a valid signature; wrong-node/key/session/tampered/duplicate
+  vector rejection, signed bad-share evidence with correct-defense framing
+  controls, false complaints with valid/withheld/wrong-slot/wrongly-signed
+  evidence resolving without accuser blame, and missing-share defense recovery
+  with a valid signature;
+  wrong-node/key/session/tampered/duplicate
   completion capabilities,
   and fixed-schedule/admission mutations. See `remediation/README.md` for the
   non-mesh/persistence model and remaining

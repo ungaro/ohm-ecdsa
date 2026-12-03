@@ -86,7 +86,7 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 | KI storage relaxation / no epoch clear | **REVOKED** (H-5); all pool shares receive key-share-grade protection |
 | Legacy one-round S1 signing | **PROHIBITED** until certified agreed intent, durable at-most-once acknowledgement, and burn-before-release (C-1) |
 | Current echo acceptor | **NOT CONSISTENT** at `n = 2T−1` (H-1) |
-| Current complaint arbitration | **FRAMING-FAULTY** (H-2) |
+| Legacy core/node complaint arbitration | **FRAMING-FAULTY** (H-2); isolated signed-evidence candidate awaits review |
 | Current blame-token verifier | **FORGEABLE** against an honest dealer (H-4) |
 | HD tweaks and re-randomization | **OUTSIDE ANY THEOREM** (M-8; G1 remains open) |
 | Testnet/frontend demonstrations | **HISTORICAL INTEROPERABILITY ONLY**, not safe signing evidence |
@@ -97,9 +97,9 @@ The reviewed C-1/H-1 design is [`remediation/C1-H1.md`](./remediation/C1-H1.md).
 The next cryptographic candidate is
 [`remediation/C3-H3.md`](./remediation/C3-H3.md): full Pedersen VSS,
 proof-carrying `OpenPower`, Pedersen product proofs, and an external-challenge
-simulation plan. Its `7e62f19` version was assessed **conditionally sound as a
-plan**, with Z-1–Z-4 obligations; the responsive revisions still require external
-review. It does not claim to repair C2/C5; all C1–C6 rows stay withdrawn.
+simulation plan. External review assessed it **conditionally sound as a plan**
+with Z-1–Z-4 met at the design level. The actual game sequence and proof remain
+unwritten. It does not claim to repair C2/C5; all C1–C6 rows stay withdrawn.
 
 A future status upgrade requires, in order:
 
@@ -109,16 +109,17 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views. An executing in-process DKG/presign driver and 23 remediation
-   tests now exist, but do not cover the complete matrix or repair the legacy
-   node;
+   split views. An executing in-process DKG/presign driver and 25 remediation
+   tests now exist, including signed-evidence complaint/framing controls, but do
+   not cover the complete matrix or repair the legacy node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,
    with running-machine rollback excluded or handled by external monotonic
    state, and with offline timing retained as a key-safety assumption unless a
    separate P1–P4 split-view privacy proof closes it;
 4. a valid C2/C5 strategy using either the actual auxiliary view or hiding
    commitments;
-5. redesigned complaint evidence and authenticated, session-bound blame tokens;
+5. independent review of the isolated signed-private-message complaint-evidence
+   candidate, plus authenticated, session-bound blame tokens;
 6. correction of the remaining implementation/model findings;
 7. fresh independent cryptographic review.
 

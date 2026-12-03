@@ -184,13 +184,14 @@ Rust 1.75+ (MSRV), no system dependencies:
 cargo test --workspace
 ```
 
-256 tests workspace-wide at the documented revision (core 123: unit +
+258 tests workspace-wide at the documented revision (core 123: unit +
 integration + the F1–F8 blame matrix + proptest properties + deterministic
 test vectors; node 110: thread- and process-level suites covering the mesh,
 persistence, ceremony, resilience, robustness, TLS, and the pool manager;
-remediation 23: executing scheduled DKG→presign→certified-sign, C-1 rollback
+remediation 25: executing scheduled DKG→presign→certified-sign, C-1 rollback
 attacks, exact-slot/early-buffer/ack-pool regressions, completion-capability and
-admission mutations, signed-share guards, and offline-fault provenance tests).
+admission mutations, signed-share guards, offline-fault provenance, and signed
+private-share complaint/framing controls).
 The exhaustive test inventory is in [`AGENTS.md`](./AGENTS.md), and the
 claim-by-claim map is [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md):
 end-to-end signing verified by `k256`'s ECDSA verifier, cheater identification
@@ -297,9 +298,10 @@ testnet signatures are prohibited by [`docs/SECURITY.md`](./docs/SECURITY.md).**
 - [`node/`](./node/README.md): per-party OS processes over TCP/mTLS, durable
   sealed stores, transcript/blame archives, distributed ceremony, resilient
   sessions, robust drivers, pool management, metrics, and soak testing.
-- [`remediation/`](./remediation/README.md): isolated revision-7 certified-signing
-  and scheduled-broadcast reference state machines with negative/mutation tests;
-  not mesh-integrated and not a production persistence layer.
+- [`remediation/`](./remediation/README.md): isolated revision-8 certified-signing,
+  scheduled-broadcast, and signed complaint-evidence reference state machines with
+  negative/mutation tests; not mesh-integrated and not a production persistence
+  layer.
 - [`formal/`](./formal/README.md): 161 machine-checked Lean theorems;
   [`proofs/`](./proofs/README.md): selected extracted Rust kernels directly
   bridged to that model, with explicit trusted boundaries.
@@ -413,8 +415,9 @@ table. Contributions should keep `cargo fmt`, `cargo clippy --workspace
   certified signing intent, positive current-process presign provenance, the
   node's durable `(X,id)` burn and at-most-once acknowledgement, and its local
   authorization/record checks.
-* Feldman point checks still reject wrong scalars, but the current complaint
-  and token protocols do not provide framing-free blame.
+* Feldman point checks still reject wrong scalars, but the legacy complaint
+  and token protocols do not provide framing-free blame. The isolated
+  signed-private-message evidence candidate awaits independent review.
 * Historical deployment guidance in SPEC §13 and the runbook is frozen.
 
 ## Patent notes

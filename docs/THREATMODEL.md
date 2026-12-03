@@ -26,7 +26,10 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   to scheduled DKG/presign rounds with `sid = H(SessionConfig)`, arithmetic
   origins separated by `T·W + Δ_prep`, early buffering, and `W ≥ σ + d`, where
   `d` is accept-to-accept and includes relay signing. P2P, complaint, and defense
-  slots have fixed schedules and deadlines. This offline timing bound is an
+  slots have fixed schedules and deadlines. The isolated revision-8 complaint
+  rule broadcasts the dealer's signed private message as evidence and never
+  blames an accuser merely because a public defense verifies; this candidate does
+  not repair the legacy paths or H-4. This offline timing bound is an
   explicit **key-safety assumption** for P1–P4, pending a split-view privacy
   proof. The proposed online signing path sends intents directly and uses
   intersecting durable acknowledgement certificates; its unique-polynomial
