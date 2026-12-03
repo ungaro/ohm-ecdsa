@@ -184,13 +184,13 @@ Rust 1.75+ (MSRV), no system dependencies:
 cargo test --workspace
 ```
 
-251 tests workspace-wide at the documented revision (core 123: unit +
+256 tests workspace-wide at the documented revision (core 123: unit +
 integration + the F1–F8 blame matrix + proptest properties + deterministic
 test vectors; node 110: thread- and process-level suites covering the mesh,
 persistence, ceremony, resilience, robustness, TLS, and the pool manager;
-remediation 18: executing scheduled DKG→presign→certified-sign, C-1 rollback
-attacks, exact-slot/early-buffer/ack-pool regressions, admission and signed-share
-guards, offline-fault provenance checks, and broadcast negative/mutation tests).
+remediation 23: executing scheduled DKG→presign→certified-sign, C-1 rollback
+attacks, exact-slot/early-buffer/ack-pool regressions, completion-capability and
+admission mutations, signed-share guards, and offline-fault provenance tests).
 The exhaustive test inventory is in [`AGENTS.md`](./AGENTS.md), and the
 claim-by-claim map is [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md):
 end-to-end signing verified by `k256`'s ECDSA verifier, cheater identification

@@ -114,15 +114,15 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
 | `remediation/src/broadcast.rs` | Scheduled Dolev–Strong chains, sender-local send, early buffering, two-candidate immediate relay, full-length no-relay rule, silent-sender `⊥` |
 | `remediation/src/schedule.rs` | Session binding, arithmetic origins/deadlines, preparation gaps, signed private slots, fixed complaint/defense schedule |
 | `remediation/src/offline.rs` | Executing in-process DKG/triples/presign driver, canonical payload codec, fixed complaint/defense execution, driver-issued `PresignCompletion` |
-| `remediation/tests/remediation.rs` | 18 full-arc, C-1 rollback, certificate, offline-fault, broadcast-boundary, and scheduling tests |
+| `remediation/tests/remediation.rs` + internal unit test | 23 full-arc, C-1 rollback, certificate, completion-capability, offline-fault, broadcast-boundary, and scheduling tests |
 
 This is a reference implementation only. It has no mesh integration, production
 wire transport, fsynced store, measured `Δ_prep`, or production deployment claim.
 
 ## 5. Verification artifacts
 
-- `cargo test --workspace`: **251 tests** at the documented revision — 123 core,
-  110 node, and 18 remediation. The core includes the F1–F8 blame matrix,
+- `cargo test --workspace`: **256 tests** at the documented revision — 123 core,
+  110 node, and 23 remediation. The core includes the F1–F8 blame matrix,
   property tests, deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.

@@ -496,7 +496,7 @@ impl CertifiedNode {
         if !ids.contains(record.id) || record.index != self.id {
             return Err(RemediationError::UnknownRecord);
         }
-        self.validate_completed_record(&x, &record)?;
+        self.validate_completed_record(&record)?;
         let key = (key_id(&x), record.id);
         if self.persistent.known_ids.contains(&key) {
             return Err(RemediationError::RecordConflict);
@@ -529,7 +529,7 @@ impl CertifiedNode {
         Ok(digest)
     }
 
-    fn validate_completed_record(&self, x: &AffinePoint, record: &Presignature) -> Result<()> {
+    fn validate_completed_record(&self, record: &Presignature) -> Result<()> {
         let encoded_r = record.big_r.to_encoded_point(false);
         let expected_r = encoded_r
             .x()
@@ -541,7 +541,6 @@ impl CertifiedNode {
             || record.z_com.points.len() != self.params.t
             || !record.u_com.verify_share(self.id, &record.u_share)
             || !record.z_com.verify_share(self.id, &record.z_share)
-            || self.public_record(key_id(x), record.id).is_some()
         {
             return Err(RemediationError::UnknownRecord);
         }
@@ -910,4 +909,163 @@ fn ranges_overlap(a: IdRange, b: IdRange) -> bool {
     let a_end = (a.start as u128) + (a.count as u128);
     let b_end = (b.start as u128) + (b.count as u128);
     (a.start as u128) < b_end && (b.start as u128) < a_end
+}
+
+#[cfg(test)]
+mod tests {
+    use k256::elliptic_curve::sec1::ToEncodedPoint;
+    use k256::ProjectivePoint;
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    use ohm_ecdsa::shamir::ShamirPoly;
+
+    use super::*;
+    use crate::schedule::PRESIGN_SLOT_COUNT;
+
+    struct CompletionFixture {
+        params: Params,
+        nodes: Vec<CertifiedNode>,
+        config: SessionConfig,
+        x: AffinePoint,
+    }
+
+    fn completion_fixture() -> CompletionFixture {
+        let params = Params::new(3, 2).unwrap();
+        let committee = params.parties();
+        let keys: Vec<SigningKey> = (1..=3)
+            .map(|party| {
+                let mut bytes = [0u8; 32];
+                bytes[0] = party as u8;
+                bytes[31] = 1;
+                SigningKey::from_bytes((&bytes).into()).unwrap()
+            })
+            .collect();
+        let registry = keys
+            .iter()
+            .enumerate()
+            .map(|(k, key)| (k + 1, *key.verifying_key()))
+            .collect();
+        let root = compute_committee_root(&committee, &registry).unwrap();
+        let nodes = committee
+            .iter()
+            .map(|&id| {
+                CertifiedNode::new(
+                    id,
+                    params,
+                    committee.clone(),
+                    0,
+                    keys[id - 1].clone(),
+                    registry.clone(),
+                    10,
+                )
+                .unwrap()
+            })
+            .collect();
+        let x = (ProjectivePoint::GENERATOR * Scalar::from(7u64)).to_affine();
+        let config = SessionConfig::presign(
+            &params,
+            key_id(&x),
+            0,
+            IdRange::exact(1),
+            root,
+            PRESIGN_SLOT_COUNT,
+            100,
+            2,
+            3,
+            5,
+        );
+        CompletionFixture {
+            params,
+            nodes,
+            config,
+            x,
+        }
+    }
+
+    fn record(params: &Params, index: PartyId) -> Presignature {
+        let mut rng = StdRng::seed_from_u64(55);
+        let u = ShamirPoly::random(Scalar::from(11u64), params.t, &mut rng);
+        let z = ShamirPoly::random(Scalar::from(13u64), params.t, &mut rng);
+        let big_r = (ProjectivePoint::GENERATOR * Scalar::from(17u64)).to_affine();
+        let r = scalar_from_digest(big_r.to_encoded_point(false).x().unwrap());
+        Presignature {
+            id: 1,
+            index,
+            r,
+            big_r,
+            u_share: u.eval(index),
+            z_share: z.eval(index),
+            u_com: FeldmanCommitment::from_poly(&u),
+            z_com: FeldmanCommitment::from_poly(&z),
+        }
+    }
+
+    #[test]
+    fn completion_rejects_wrong_node_key_session_and_tampered_records() {
+        let mut fixture = completion_fixture();
+        for node in &mut fixture.nodes {
+            node.admit_session(fixture.config.clone(), 0).unwrap();
+        }
+
+        // A valid record for party 1 cannot establish provenance at party 2.
+        let wrong_node = PresignCompletion::new(
+            fixture.config.clone(),
+            fixture.x,
+            record(&fixture.params, 1),
+        );
+        assert_eq!(
+            fixture.nodes[1].complete_presign(wrong_node),
+            Err(RemediationError::UnknownRecord)
+        );
+        assert!(!fixture.nodes[1].has_live(key_id(&fixture.x), 1));
+
+        // The capability's key must match the key bound into the configuration.
+        let wrong_x = (ProjectivePoint::GENERATOR * Scalar::from(8u64)).to_affine();
+        let wrong_key =
+            PresignCompletion::new(fixture.config.clone(), wrong_x, record(&fixture.params, 1));
+        assert_eq!(
+            fixture.nodes[0].complete_presign(wrong_key),
+            Err(RemediationError::UnknownRecord)
+        );
+
+        // A completion from an unadmitted session cannot create a live entry.
+        let mut other_config = fixture.config.clone();
+        other_config.start_time = 200;
+        let wrong_session =
+            PresignCompletion::new(other_config, fixture.x, record(&fixture.params, 1));
+        assert_eq!(
+            fixture.nodes[0].complete_presign(wrong_session),
+            Err(RemediationError::UnknownRecord)
+        );
+
+        // Even an in-crate buggy driver cannot insert a scalar that fails the
+        // public Feldman check; the token is consumed and its secret dropped.
+        let mut bad_record = record(&fixture.params, 1);
+        bad_record.u_share += Scalar::ONE;
+        let bad_share = PresignCompletion::new(fixture.config.clone(), fixture.x, bad_record);
+        assert_eq!(
+            fixture.nodes[0].complete_presign(bad_share),
+            Err(RemediationError::UnknownRecord)
+        );
+        assert!(!fixture.nodes[0].has_live(key_id(&fixture.x), 1));
+
+        let valid = PresignCompletion::new(
+            fixture.config.clone(),
+            fixture.x,
+            record(&fixture.params, 1),
+        );
+        fixture.nodes[0].complete_presign(valid).unwrap();
+        assert!(fixture.nodes[0].has_live(key_id(&fixture.x), 1));
+
+        let duplicate = PresignCompletion::new(
+            fixture.config.clone(),
+            fixture.x,
+            record(&fixture.params, 1),
+        );
+        assert_eq!(
+            fixture.nodes[0].complete_presign(duplicate),
+            Err(RemediationError::RecordConflict)
+        );
+    }
 }

@@ -173,8 +173,7 @@ reference profile with `-p ohm-ecdsa-remediation`.
   `proofs/bridge/lean` with `lake build`; the last package audits the direct
   cross-package theorem bridges and uses Lean 4.35 for Aeneas compatibility.
   Full protocol orchestration remains an explicit non-claim.
-- `cargo build` / `cargo build --workspace` — build the library and the
-  node crate.
+- `cargo build` / `cargo build --workspace` — build all three workspace crates.
 - `cargo test -p ohm-ecdsa` — runs 31 unit tests (inline `#[cfg(test)]`
   modules in `src/lib.rs`, `src/primitives/{shamir,vss,open,dleq}.rs`,
   `src/protocol/{dkg,triples}.rs`, `src/runtime/{policy,transport}.rs` —
@@ -198,7 +197,8 @@ reference profile with `-p ohm-ecdsa-remediation`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
-- `cargo test -p ohm-ecdsa-remediation` — 18 isolated C-1/H-1 reference tests:
+- `cargo test -p ohm-ecdsa-remediation` — 23 isolated C-1/H-1 reference tests
+  (22 integration + one internal completion mutation):
   executing scheduled DKG→presign→certified-sign full arc, cross-message C-1
   attacks at 2-of-3/3-of-5/4-of-7, backup-before-id restore, certificate
   mutations and wrong-field pool-poisoning control, coordinator-burn guard,
@@ -206,8 +206,12 @@ reference profile with `-p ohm-ecdsa-remediation`.
   combination checks, exact-slot replay rejection, automatic early-buffer opening,
   overflow/foreign-committee admission controls, T-1 boundary and short-window
   mutation, silent/full-length/flood DS cases, private/complaint scheduling, and
-  executing-driver silent/equivocating/bad-private-share provenance failures. See
-  `remediation/README.md` for the non-mesh/persistence model and remaining
+  executing-driver silent/equivocating/malformed broadcasts, triple degree/empty-
+  vector rejection, false complaints, bad-share aborts, and missing-share defense
+  recovery with a valid signature; wrong-node/key/session/tampered/duplicate
+  completion capabilities,
+  and fixed-schedule/admission mutations. See `remediation/README.md` for the
+  non-mesh/persistence model and remaining
   mutation-coverage boundaries.
 - `cargo test -p ohm-ecdsa-node` — 110 tests: 3 M1 tests in
   `node/tests/mesh_keygen.rs` (3 nodes on localhost ephemeral ports:
@@ -461,14 +465,17 @@ pipeline in the repo.
 
 ## Code organization
 
-Two crates: the core library at the repo root (one module per protocol
+Three crates: the core library at the repo root (one module per protocol
 building block, grouped into three layers mirroring the spec (`src/`,
 ~5400 lines total): `primitives/` (SPEC §4 building blocks), `protocol/`
-(§6–§9, §13.4), `runtime/` (transport/orchestration/policy)) and the
+(§6–§9, §13.4), `runtime/` (transport/orchestration/policy)); the
 transport companion in `node/` (same layering convention under
 `node/src/`: `net/` transport substrate, `party/` per-node drivers +
 pool manager, `setup/` committee ceremonies, `store/` durability + key
-protection). Each crate's `lib.rs` declares its layer
+protection); and the isolated remediation crate (`remediation/src/`:
+`intent.rs` certified signing and capabilities, `broadcast.rs`/`schedule.rs`
+slot primitives, and `offline.rs` executing reference DKG/presign). Each
+crate's `lib.rs` declares its layer
 modules and re-exports each building-block module FLAT
 (`pub use primitives::{dleq, open, shamir, vss};`,
 `pub use net::{mesh, tls, transport, wire};` etc.), so the public
@@ -529,7 +536,7 @@ signatures, SPEC §13.1) without changing the per-party logic.
 
 ## Testing instructions
 
-- Run the full suite with `cargo test --workspace` (~25 s total; the
+- Run the full suite with `cargo test --workspace` (allow a few minutes; the
   M3c fail-closed TLS test waits out one 2 s round timeout by design,
   and the process-level tests are serialized within their binary — a
   static `Mutex` in `node/tests/process_demo.rs` — under a 300 s

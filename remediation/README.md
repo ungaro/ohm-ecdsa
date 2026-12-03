@@ -74,7 +74,8 @@ broken pre-review flows.
 
 ## Negative and mutation evidence
 
-`tests/remediation.rs` currently has 18 tests covering:
+The remediation suite currently has 23 tests (22 integration tests plus one
+internal completion-capability mutation test) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
   signature and single-use permit enforcement;
@@ -91,8 +92,14 @@ broken pre-review flows.
 - the T-1 boundary at T = 3 and T = 4, plus the known-bad `W < σ+d` split;
 - silent senders, full-length early chains, candidate floods, early private input,
   missing private input, fixed empty complaints/defenses, and sid separation;
-- executing-driver silent/equivocating broadcast failures and a bad private share
-  reaching defense adjudication, all without live-record insertion.
+- executing-driver silent/equivocating/malformed broadcast failures, high-degree
+  and empty triple commitments blamed to their dealer, false complaints, and bad
+  private shares, all without live-record insertion;
+- valid defense recovery of multiple missing private inputs, followed by a valid
+  certified signature (AA-3); broader H-2 evidence/framing remains open;
+- wrong-node, wrong-key, unadmitted-session, tampered-record, and duplicate
+  completion capabilities, plus fixed-schedule/id-range/key/epoch/start-time
+  admission mutations.
 
 These tests exercise the reference implementation; they do not prove the design
 or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.

@@ -109,7 +109,7 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views. An executing in-process DKG/presign driver and 18 remediation
+   split views. An executing in-process DKG/presign driver and 23 remediation
    tests now exist, but do not cover the complete matrix or repair the legacy
    node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,

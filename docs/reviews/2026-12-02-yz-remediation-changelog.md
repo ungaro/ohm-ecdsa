@@ -77,8 +77,10 @@ The isolated remediation crate now contains a real DKG/presign driver in
   rejected.
 - **Negative execution evidence.** Silent and equivocating offline senders create
   no live records. A bad private share reaches the fixed complaint/defense path
-  and aborts with dealer blame, also without provenance. The suite now has 18
-  tests.
+  and aborts with dealer blame, also without provenance. Additional mutations
+  cover missing-private-input adjudication, wrong-node/key/session/tampered/
+  duplicate completion capabilities, and fixed-schedule/admission guards. The
+  suite now has 21 tests.
 
 Remaining Y-4/system boundaries:
 
@@ -122,9 +124,9 @@ the previously documented algebra.
 
 ## 4. Verification
 
-- `cargo test -p ohm-ecdsa-remediation`: **18 passed**, including the Y-1–Y-3/Y-5
-  regressions and new executing-driver fault/provenance tests.
-- `cargo test --workspace`: **251 passed** — 123 core, 110 node, 18 remediation.
+- `cargo test -p ohm-ecdsa-remediation`: **21 passed**, including the Y-1–Y-3/Y-5
+  regressions and executing-driver/capability/schedule mutation tests.
+- `cargo test --workspace`: **254 passed** — 123 core, 110 node, 21 remediation.
 - `cargo +1.75.0 check --workspace --all-targets`: passed.
 - `cargo clippy -p ohm-ecdsa-remediation --all-targets --no-deps -- -D warnings`:
   passed. No unrelated legacy warning cleanup is included.

@@ -151,6 +151,17 @@ fn faulted_presign(
     Vec<CertifiedNode>,
     Result<Vec<[u8; 32]>, RemediationError>,
 ) {
+    presign_case(&[fault], |_| {})
+}
+
+fn presign_case(
+    faults: &[OfflineFault],
+    mutate_config: impl FnOnce(&mut SessionConfig),
+) -> (
+    AffinePoint,
+    Vec<CertifiedNode>,
+    Result<Vec<[u8; 32]>, RemediationError>,
+) {
     let params = Params::new(3, 2).unwrap();
     let committee = params.parties();
     let (transport_keys, registry) = registry_for(3, 120);
@@ -181,7 +192,7 @@ fn faulted_presign(
             .unwrap()
         })
         .collect();
-    let config = SessionConfig::presign(
+    let mut config = SessionConfig::presign(
         &params,
         key_id(&x),
         0,
@@ -193,8 +204,8 @@ fn faulted_presign(
         3,
         5,
     );
-    let result =
-        offline::run_presign_with_faults(&mut nodes, config, &keys, &mut rngs, 0, &[fault]);
+    mutate_config(&mut config);
+    let result = offline::run_presign_with_faults(&mut nodes, config, &keys, &mut rngs, 0, faults);
     (x, nodes, result)
 }
 
@@ -226,21 +237,31 @@ fn certified_full_arc_and_non_vacuity() {
 
 #[test]
 fn silent_and_equivocating_offline_senders_never_create_provenance() {
-    for fault in [
-        OfflineFault::SilentBroadcast {
-            round: 1,
-            sender: 1,
-        },
-        OfflineFault::EquivocateBroadcast {
-            round: 1,
-            sender: 1,
-            alternate: b"not a canonical protocol payload".to_vec(),
-        },
-    ] {
-        let (x, nodes, result) = faulted_presign(fault);
-        assert!(matches!(result, Err(RemediationError::Protocol(_))));
-        assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+    let (x, nodes, result) = faulted_presign(OfflineFault::SilentBroadcast {
+        round: 1,
+        sender: 1,
+    });
+    // A timeout is not transferable evidence of malice.
+    assert!(matches!(result, Err(RemediationError::Protocol(_))));
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+
+    let (x, nodes, result) = faulted_presign(OfflineFault::EquivocateBroadcast {
+        round: 1,
+        sender: 1,
+        alternate: b"not a canonical protocol payload".to_vec(),
+    });
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.phase, Phase::Triples);
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(
+                abort.detail,
+                "two conflicting sender-signed broadcast candidates"
+            );
+        }
+        other => panic!("expected attributed equivocation, got {other:?}"),
     }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
 }
 
 #[test]
@@ -259,6 +280,174 @@ fn bad_private_share_reaches_defense_then_aborts_without_provenance() {
         other => panic!("expected adjudicated dealer abort, got {other:?}"),
     }
     assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+}
+
+#[test]
+fn wrong_degree_and_empty_triple_deals_blame_dealer_without_panicking() {
+    for fault in [
+        // First triple: the former attack completed and failed only at signing.
+        OfflineFault::BadTripleDegree {
+            round: 9,
+            dealer: 3,
+        },
+        // Second triple: the former attack was rejected only at completion.
+        OfflineFault::BadTripleDegree {
+            round: 31,
+            dealer: 3,
+        },
+        OfflineFault::EmptyTripleDeal {
+            round: 9,
+            dealer: 3,
+        },
+    ] {
+        let (x, nodes, result) = faulted_presign(fault);
+        match result {
+            Err(RemediationError::ProtocolAbort(abort)) => {
+                assert_eq!(abort.phase, Phase::Triples);
+                assert_eq!(abort.blamed, vec![3]);
+                assert_eq!(
+                    abort.detail,
+                    "triple re-sharing commitment must contain exactly T points"
+                );
+            }
+            other => panic!("expected attributed degree rejection, got {other:?}"),
+        }
+        assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+    }
+}
+
+#[test]
+fn false_complaint_and_malformed_payload_are_attributed() {
+    let (x, nodes, result) = faulted_presign(OfflineFault::FalseComplaint {
+        round: 3,
+        accuser: 2,
+        dealer: 1,
+    });
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.phase, Phase::Triples);
+            assert_eq!(abort.blamed, vec![2]);
+            assert_eq!(
+                abort.detail,
+                "false accusation: the original private share verifies"
+            );
+        }
+        other => panic!("expected false-accuser attribution, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+
+    let (x, nodes, result) = faulted_presign(OfflineFault::MalformedBroadcast {
+        round: 1,
+        sender: 2,
+        payload: b"not a canonical protocol payload".to_vec(),
+    });
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.phase, Phase::Triples);
+            assert_eq!(abort.blamed, vec![2]);
+            assert_eq!(abort.detail, "sender-signed payload is non-canonical");
+        }
+        other => panic!("expected malformed-sender attribution, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+}
+
+#[test]
+fn missing_private_inputs_are_repaired_and_sign_without_blame() {
+    // Two complaints exercise the all-complaints loop, not just the first one.
+    let (x, mut nodes, result) = presign_case(
+        &[
+            OfflineFault::DropPrivate {
+                round: 2,
+                from: 1,
+                to: 2,
+            },
+            OfflineFault::DropPrivate {
+                round: 2,
+                from: 1,
+                to: 3,
+            },
+        ],
+        |_| {},
+    );
+    let digests = result.expect("valid defenses repair both missing inputs");
+    assert!(digests.windows(2).all(|pair| pair[0] == pair[1]));
+    assert!(nodes.iter().all(|node| node.has_live(key_id(&x), 1)));
+
+    // The recovered records must produce an ordinary valid signature, not merely
+    // reach completion. This is AA-3 plus the multi-complaint AA-4 control.
+    let params = Params::new(3, 2).unwrap();
+    let committee = params.parties();
+    let (transport_keys, registry) = registry_for(3, 120);
+    let root = compute_committee_root(&committee, &registry).unwrap();
+    let public = nodes[0].public_record(key_id(&x), 1).unwrap();
+    let intent = SignIntent::new(
+        &x,
+        0,
+        root,
+        1,
+        public.presign_sid,
+        b"recovered through public defenses".to_vec(),
+        committee.clone(),
+        &public,
+    )
+    .unwrap();
+    let coordinator = SignIntent::coordinator(&committee, 1).unwrap();
+    let signed = SignedIntent::sign(intent.clone(), &transport_keys[coordinator - 1]);
+    let acks: Vec<_> = nodes
+        .iter_mut()
+        .map(|node| node.receive_intent(&signed, 0).unwrap())
+        .collect();
+    for node in &mut nodes {
+        for ack in &acks {
+            node.receive_ack(&intent, ack.clone());
+        }
+    }
+    let certificate = nodes[0].certificate_for(&intent).unwrap();
+    let shares: Vec<_> = nodes[..2]
+        .iter_mut()
+        .map(|node| node.release(&intent, &certificate, 0, |_| true).unwrap())
+        .collect();
+    nodes[0]
+        .verify_and_combine(&intent, &certificate, &shares)
+        .unwrap();
+    // AA-3 is repaired; the broader H-2 evidence/framing review remains open.
+}
+
+#[test]
+fn presign_admission_mutations_never_create_provenance() {
+    type Mutation = fn(&mut SessionConfig);
+    let cases: Vec<(Mutation, RemediationError)> = vec![
+        (
+            |config| config.slot_count = PRESIGN_SLOT_COUNT - 1,
+            RemediationError::Admission(
+                "this driver requires the fixed one-record presign schedule",
+            ),
+        ),
+        (
+            |config| config.id_range = Some(IdRange { start: 1, count: 2 }),
+            RemediationError::Admission(
+                "this driver requires the fixed one-record presign schedule",
+            ),
+        ),
+        (
+            |config| config.x = Some([0; 33]),
+            RemediationError::InvalidParams("presign keys do not match the configured key"),
+        ),
+        (
+            |config| config.epoch = 1,
+            RemediationError::Admission("non-current epoch"),
+        ),
+        (
+            |config| config.start_time = 0,
+            RemediationError::Admission("stale or near start_time"),
+        ),
+    ];
+    for (mutate, expected) in cases {
+        let (x, nodes, result) = presign_case(&[], mutate);
+        assert_eq!(result, Err(expected));
+        assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+    }
 }
 
 #[test]

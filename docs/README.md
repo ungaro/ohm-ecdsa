@@ -117,7 +117,7 @@ current implementation is safe.
 ## 5. Reproduce the public artifacts
 
 ```bash
-# Rust core + node + isolated remediation: 251 tests at the documented revision
+# Rust core + node + isolated remediation: 256 tests at the documented revision
 cargo test --workspace
 
 # Remediation profile only
@@ -162,6 +162,8 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-02-remediation-implementation-changelog.md`](./reviews/2026-12-02-remediation-implementation-changelog.md) — baseline reviewer changelog for the isolated C-1/H-1 implementation and C-3/H-3 candidate.
 - [`reviews/2026-12-02-remediation-implementation-review.md`](./reviews/2026-12-02-remediation-implementation-review.md) — executed Y-1–Y-5 implementation review and conditionally-sound C-3/H-3 plan assessment with Z-1–Z-4.
 - [`reviews/2026-12-02-yz-remediation-changelog.md`](./reviews/2026-12-02-yz-remediation-changelog.md) — implementation corrections, the executing Y-4 reference driver/capability boundary, regression tests, and C-3/H-3 documentation responses.
+- [`reviews/2026-12-03-offline-driver-review.md`](./reviews/2026-12-03-offline-driver-review.md) — executed AA-1–AA-4 offline-driver findings and Z-3 source-verification request.
+- [`reviews/2026-12-03-aa-remediation-changelog.md`](./reviews/2026-12-03-aa-remediation-changelog.md) — degree checks, defense-based recovery, all-complaints adjudication, transcript binding, and pinned Theorem 3 evidence.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 7 asynchronous online-signing and scheduled offline-broadcast repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
