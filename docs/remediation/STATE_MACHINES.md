@@ -243,7 +243,8 @@ configuration, public commitments, and the transport registry. It does not recei
 `private_wire` or any receiver-only original-share classification. This is the
 BB-1/H-2 repair confirmed in the isolated profile at `9c34f8f`, subject to I10/
 CC-1; it does not change the legacy core/node or its H-4 token format. The separate
-`H4.md`/`evidence.rs` candidate is unreviewed and unintegrated with these slots.
+`H4.md`/`evidence.rs` candidate emits evidence from these slots but remains
+unreviewed and outside the normative transitions in this document.
 
 ## 4. Offline session driver
 

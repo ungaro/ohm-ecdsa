@@ -39,8 +39,10 @@ the external break, and the remediation work—not as a usable threshold wallet.
    **[game sequence and query-accounting draft](./docs/remediation/C3-H3-GAMES.md)**
    supplies explicit hybrids, joint distributions, straight-line EC-GGM extraction,
    and the candidate advantage expression. Review of `4ecd74d` found no flaw in the
-   game order, distributions, or query accounting; DD-1–DD-4 revisions await
-   line-by-line review. This is not an accepted unforgeability proof.
+   game order and distributions. Review of `894fca8` closed DD-2–DD-4 and confirmed
+   DD-1's approach; EE-1/EE-2 corrections now account for challenge grinding and
+   generic-model query costs and await another line-by-line check. This is not an
+   accepted unforgeability proof.
 6. **[Implementation review](./docs/reviews/2026-12-02-remediation-implementation-review.md)**
    and **[Y/Z response changelog](./docs/reviews/2026-12-02-yz-remediation-changelog.md)** —
    Y-1–Y-5 implementation findings, fixes and remaining boundaries, plus the
@@ -187,15 +189,15 @@ Rust 1.75+ (MSRV), no system dependencies:
 cargo test --workspace
 ```
 
-263 tests workspace-wide at the documented revision (core 123: unit +
+267 tests workspace-wide at the documented revision (core 123: unit +
 integration + the F1–F8 blame matrix + proptest properties + deterministic
 test vectors; node 110: thread- and process-level suites covering the mesh,
 persistence, ceremony, resilience, robustness, TLS, and the pool manager;
-remediation 30: executing scheduled DKG→presign→certified-sign, C-1 rollback
-attacks, exact-slot/early-buffer/ack-pool regressions, completion-capability and
-admission mutations, signed-share guards, offline-fault provenance, signed
-private-share complaint/framing controls, and H-4 bound-token forgery/codec
-mutations).
+remediation 34: executing scheduled DKG→presign→certified-sign, C-1 rollback
+attacks, exact-slot/early-buffer/ack-pool regressions, nonuniform per-link
+delivery and exact-deadline controls, completion-capability and admission
+mutations, signed-share guards, offline-fault provenance, signed private-share
+complaint/framing controls, and H-4 bound-token forgery/codec mutations).
 The exhaustive test inventory is in [`AGENTS.md`](./AGENTS.md), and the
 claim-by-claim map is [`docs/TRACEABILITY.md`](./docs/TRACEABILITY.md):
 end-to-end signing verified by `k256`'s ECDSA verifier, cheater identification

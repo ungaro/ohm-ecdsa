@@ -4,7 +4,7 @@ use k256::ecdsa::signature::{Signer, Verifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-use ohm_ecdsa::{Params, PartyId};
+use ohm_ecdsa::{Params, PartyId, Phase};
 
 use crate::{RemediationError, Result};
 
@@ -284,10 +284,32 @@ impl VssSchedule {
 pub const NO_COMPLAINT: &[u8] = b"OHM-ECDSA/complaints/empty/v1";
 pub const NO_DEFENSE: &[u8] = b"OHM-ECDSA/defenses/empty/v1";
 
+pub(crate) fn phase_to_byte(phase: Phase) -> u8 {
+    match phase {
+        Phase::KeyGen => 1,
+        Phase::Triples => 2,
+        Phase::Presign => 3,
+        Phase::Sign => 4,
+        Phase::Refresh => 5,
+    }
+}
+
+pub(crate) fn phase_from_byte(byte: u8) -> Option<Phase> {
+    match byte {
+        1 => Some(Phase::KeyGen),
+        2 => Some(Phase::Triples),
+        3 => Some(Phase::Presign),
+        4 => Some(Phase::Sign),
+        5 => Some(Phase::Refresh),
+        _ => None,
+    }
+}
+
 /// Signed private payload in a configured slot.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrivateMessage {
     pub sid: [u8; 32],
+    pub phase: Phase,
     pub round: u32,
     pub from: PartyId,
     pub to: PartyId,
@@ -296,9 +318,17 @@ pub struct PrivateMessage {
 }
 
 impl PrivateMessage {
-    fn bytes(sid: &[u8; 32], round: u32, from: PartyId, to: PartyId, payload: &[u8]) -> Vec<u8> {
-        let mut out = b"OHM-ECDSA/private-input/v1".to_vec();
+    fn bytes(
+        sid: &[u8; 32],
+        phase: Phase,
+        round: u32,
+        from: PartyId,
+        to: PartyId,
+        payload: &[u8],
+    ) -> Vec<u8> {
+        let mut out = b"OHM-ECDSA/private-input/v2".to_vec();
         out.extend_from_slice(sid);
+        out.push(phase_to_byte(phase));
         out.extend_from_slice(&round.to_be_bytes());
         out.extend_from_slice(&(from as u64).to_be_bytes());
         out.extend_from_slice(&(to as u64).to_be_bytes());
@@ -307,17 +337,20 @@ impl PrivateMessage {
         out
     }
 
+    #[allow(clippy::too_many_arguments)] // every field is signed slot context
     pub fn sign(
         sid: [u8; 32],
+        phase: Phase,
         round: u32,
         from: PartyId,
         to: PartyId,
         payload: Vec<u8>,
         key: &SigningKey,
     ) -> Self {
-        let signature = key.sign(&Self::bytes(&sid, round, from, to, &payload));
+        let signature = key.sign(&Self::bytes(&sid, phase, round, from, to, &payload));
         Self {
             sid,
+            phase,
             round,
             from,
             to,
@@ -328,7 +361,14 @@ impl PrivateMessage {
 
     pub fn verify(&self, key: &VerifyingKey) -> bool {
         key.verify(
-            &Self::bytes(&self.sid, self.round, self.from, self.to, &self.payload),
+            &Self::bytes(
+                &self.sid,
+                self.phase,
+                self.round,
+                self.from,
+                self.to,
+                &self.payload,
+            ),
             &self.signature,
         )
         .is_ok()
@@ -346,6 +386,7 @@ pub enum PrivateOutcome {
 /// One expected private sender→receiver slot with origin and hard deadline.
 pub struct PrivateSlot {
     sid: [u8; 32],
+    phase: Phase,
     round: u32,
     from: PartyId,
     to: PartyId,
@@ -355,7 +396,13 @@ pub struct PrivateSlot {
 }
 
 impl PrivateSlot {
-    pub fn new(config: &SessionConfig, round: u32, from: PartyId, to: PartyId) -> Result<Self> {
+    pub fn new(
+        config: &SessionConfig,
+        phase: Phase,
+        round: u32,
+        from: PartyId,
+        to: PartyId,
+    ) -> Result<Self> {
         let origin = config
             .origin(round)
             .ok_or(RemediationError::Admission("invalid private round"))?;
@@ -364,6 +411,7 @@ impl PrivateSlot {
             .ok_or(RemediationError::Admission("private deadline overflow"))?;
         Ok(Self {
             sid: config.sid(),
+            phase,
             round,
             from,
             to,
@@ -380,6 +428,7 @@ impl PrivateSlot {
             return false;
         }
         if message.sid != self.sid
+            || message.phase != self.phase
             || message.round != self.round
             || message.from != self.from
             || message.to != self.to

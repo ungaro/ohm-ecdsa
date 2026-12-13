@@ -48,8 +48,9 @@ broken pre-review flows.
   and P4 key binding. Core Feldman, DLEQ, and `open::open` verification remains
   normative.
 - Every broadcast is decided by per-receiver `DolevStrongSlot` instances with
-  relay delays and agreement checks. Every dealt/re-shared scalar crosses a
-  signed `PrivateSlot`; complaint and defense rounds run even when empty.
+  independently configurable initial-chain and per-relayer link delays and
+  agreement checks. Every dealt/re-shared scalar crosses a signed `PrivateSlot`
+  with its own delivery delay; complaint and defense rounds run even when empty.
   Complaints carry the complete signed original private message when available.
 - Authenticated malformed or commitment-invalid original shares blame the dealer
   before a defense can reframe the receiver. Otherwise a valid public defense is
@@ -92,12 +93,16 @@ broken pre-review flows.
   broadcast/P2P shape, payload fields, and both registry signatures before
   requiring the share to fail against the signed reveal's commitment.
 - Versioned canonical encoding, exact-consumption decoding, and one-call audit.
-- This H-4 candidate is unreviewed and unintegrated with the legacy auditor and
-  the offline driver's distinct `PrivateMessage`/`Chain` evidence.
+- `ScheduledDealtShareBlameToken` uses the driver's actual signed reveal `Chain`
+  and `PrivateMessage`; both formats sign phase explicitly. The driver emits
+  `ProtocolAbortWithEvidence` for DKG shares and triple re-shares, with canonical
+  archiving and offline verification against the authenticated session config.
+- Both H-4 candidates are unreviewed. The legacy auditor is unchanged; the
+  scheduled form is integrated only into this in-process driver.
 
 ## Negative and mutation evidence
 
-The remediation suite currently has 30 tests (29 integration tests plus one
+The remediation suite currently has 34 tests (33 integration tests plus one
 internal completion-capability mutation test) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
@@ -113,6 +118,9 @@ internal completion-capability mutation test) covering:
   buffer opening on both duplicate relay and direct decision paths;
 - range-overflow/unbounded-range/foreign-committee admission rejection;
 - the T-1 boundary at T = 3 and T = 4, plus the known-bad `W < σ+d` split;
+- nonuniform initial-chain, relay, and private-input delays throughout a full
+  presign, an asymmetric equivocation schedule, and exact-deadline controls that
+  fail if the injected broadcast/private delays are ignored;
 - silent senders, full-length early chains, candidate floods, early private input,
   missing private input, fixed empty complaints/defenses, and sid separation;
 - executing-driver silent/equivocating/malformed broadcast failures, high-degree
@@ -152,18 +160,19 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   separate per-record/fresh-nonce proof.
 - **All other findings remain open**, including C-3 unforgeability, legacy H-2
   complaint framing, legacy H-4, packed mode, and the first review's medium items.
-  `evidence.rs` implements the isolated H-4 candidate in
-  `../docs/remediation/H4.md`: it is not wired into the legacy auditor or this
-  driver's distinct `PrivateMessage`/`Chain` wire shape, and does not cover
-  Pedersen pairs. The isolated evidence rule is a candidate repair, not a global
-  C3 upgrade. The
+  `evidence.rs` implements the isolated H-4 candidates in
+  `../docs/remediation/H4.md`. The scheduled form is wired into this driver's
+  actual `PrivateMessage`/`Chain` artifacts; neither form is wired into the legacy
+  auditor, and neither covers Pedersen pairs. The isolated evidence rule is a
+  candidate repair, not a global C3 upgrade. The
   C-3/H-3 construction and proof plan in
   [`../docs/remediation/C3-H3.md`](../docs/remediation/C3-H3.md) is judged
   conditionally sound as a plan with Z-1–Z-4 met at the design level. The
   [game-sequence draft](../docs/remediation/C3-H3-GAMES.md) supplies the requested
   proof object. Review of `4ecd74d` confirmed its game order, distributions, and
   query accounting subject to DD-1–DD-4; the straight-line-extraction revision
-  awaits line-by-line review. No Pedersen protocol code is implemented here.
+  awaits another line-by-line check after EE-1/EE-2. No Pedersen protocol code is
+  implemented here.
 
 ## Run
 

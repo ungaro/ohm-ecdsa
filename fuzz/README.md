@@ -26,7 +26,8 @@ rustup toolchain install nightly    # one-time
 * `decode_arbitrary` — every core `Decode` impl plus the remediation
   `DealtShareBlameToken` (`Scalar`, `ProjectivePoint`, `Signature`,
   `FeldmanCommitment`, `DkgBcast1/2`, `DkgP2P`, `DkgMessage`,
-  `Envelope<DkgMessage>`, `SignedEnvelope<DkgMessage>`, and the token) fed with the
+  `Envelope<DkgMessage>`, `SignedEnvelope<DkgMessage>`, and both core-envelope and
+  scheduled-driver H-4 tokens) fed with the
   input AND every prefix of it (split points at every byte offset).
 
 Seed corpora live in `fuzz/corpus/<target>/`: valid encodings of every
@@ -61,8 +62,9 @@ enabled. Re-try ASan on a newer nightly with
 
 Last run (2026-07-30): all three targets, 180 s each plus a 60 s probe
 (`decode_dkg_message` alone: ~779k execs/61 s), corpus as committed. The H-4
-`DealtShareBlameToken` was added to `decode_arbitrary` on 2026-12-03 and
-compile-checked with nightly; that archived run did **not** cover the token.
+`DealtShareBlameToken` and `ScheduledDealtShareBlameToken` were added to
+`decode_arbitrary` on 2026-12-03 and compile-checked with nightly; that archived
+run did **not** cover either token.
 
 * **Panics / OOB / roundtrip violations: none found.**
 * One issue found BY INSPECTION while preparing the harness and fixed:

@@ -26,10 +26,11 @@ use ohm_ecdsa::{
 };
 
 use crate::broadcast::{BroadcastOutcome, Chain, DolevStrongSlot, SlotId};
+use crate::evidence::ScheduledDealtShareBlameToken;
 use crate::intent::{compute_committee_root, key_id, CertifiedNode, Digest};
 use crate::schedule::{
-    PrivateMessage, PrivateOutcome, PrivateSlot, SessionConfig, SessionKind, DKG_SLOT_COUNT,
-    MAX_ID_RANGE, PRESIGN_SLOT_COUNT,
+    phase_from_byte, phase_to_byte, PrivateMessage, PrivateOutcome, PrivateSlot, SessionConfig,
+    SessionKind, DKG_SLOT_COUNT, MAX_ID_RANGE, PRESIGN_SLOT_COUNT,
 };
 use crate::{RemediationError, Result};
 
@@ -85,6 +86,25 @@ pub enum OfflineFault {
     BadTripleDegree { round: u32, dealer: PartyId },
     /// Broadcast a zero-length re-sharing commitment; must not panic.
     EmptyTripleDeal { round: u32, dealer: PartyId },
+    /// Override one broadcast hop's accept-to-accept delay. `relayer = None`
+    /// denotes the designated sender's initial chain; `Some(j)` denotes a chain
+    /// extended and sent by party `j`. Values above `d` deliberately violate the
+    /// configured timing model and are useful only as negative controls.
+    DelayBroadcast {
+        round: u32,
+        sender: PartyId,
+        relayer: Option<PartyId>,
+        receiver: PartyId,
+        delay: u64,
+    },
+    /// Override one signed private input's send-to-receive delay. Delivery at or
+    /// after the hard deadline is missing and triggers the complaint schedule.
+    DelayPrivate {
+        round: u32,
+        from: PartyId,
+        to: PartyId,
+        delay: u64,
+    },
     /// Accuse a dealer whose received private share actually verifies, choosing
     /// whether to supply authentic, absent, wrong-slot, or wrongly signed evidence.
     FalseComplaint {
@@ -227,12 +247,17 @@ pub fn run_presign_with_faults(
 }
 
 #[derive(Clone, Debug)]
-struct Complaint {
+pub(crate) struct Complaint {
     dealer: PartyId,
     evidence: Option<PrivateMessage>,
 }
 
 type ShareAdoptions = Vec<(PartyId, PartyId, Scalar)>;
+
+struct BroadcastBatch {
+    values: BTreeMap<PartyId, OfflinePayload>,
+    sender_chains: BTreeMap<PartyId, Chain>,
+}
 
 struct ScheduledDriver {
     params: Params,
@@ -339,6 +364,7 @@ impl ScheduledDriver {
             ComplaintEvidenceFault::WrongSlot => received.map(|message| {
                 PrivateMessage::sign(
                     message.sid,
+                    message.phase,
                     private_round + 1,
                     dealer,
                     accuser,
@@ -349,6 +375,7 @@ impl ScheduledDriver {
             ComplaintEvidenceFault::WrongSigner => received.map(|message| {
                 PrivateMessage::sign(
                     message.sid,
+                    message.phase,
                     message.round,
                     dealer,
                     accuser,
@@ -366,6 +393,56 @@ impl ScheduledDriver {
         }
     }
 
+    fn broadcast_delay(
+        &self,
+        round: u32,
+        sender: PartyId,
+        relayer: Option<PartyId>,
+        receiver: PartyId,
+    ) -> u64 {
+        self.faults
+            .iter()
+            .find_map(|fault| match fault {
+                OfflineFault::DelayBroadcast {
+                    round: fault_round,
+                    sender: fault_sender,
+                    relayer: fault_relayer,
+                    receiver: fault_receiver,
+                    delay,
+                } if *fault_round == round
+                    && *fault_sender == sender
+                    && *fault_relayer == relayer
+                    && *fault_receiver == receiver =>
+                {
+                    Some(*delay)
+                }
+                _ => None,
+            })
+            .unwrap_or(self.config.d)
+    }
+
+    fn private_delay(&self, round: u32, from: PartyId, to: PartyId) -> u64 {
+        self.faults
+            .iter()
+            .find_map(|fault| match fault {
+                OfflineFault::DelayPrivate {
+                    round: fault_round,
+                    from: fault_from,
+                    to: fault_to,
+                    delay,
+                } if *fault_round == round && *fault_from == from && *fault_to == to => {
+                    Some(*delay)
+                }
+                _ => None,
+            })
+            .unwrap_or(self.config.d)
+    }
+
+    fn arrival(&self, sent: u64, delay: u64) -> Result<u64> {
+        sent.checked_add(delay)
+            .ok_or_else(|| RemediationError::Protocol("message arrival overflow".into()))
+    }
+
     /// Execute all sender slots through the actual DS state machines, including
     /// relay delays, final deadlines, and per-receiver output collection.
     fn broadcast(
@@ -374,6 +451,16 @@ impl ScheduledDriver {
         round: u32,
         initial: Vec<(PartyId, OfflinePayload)>,
     ) -> Result<BTreeMap<PartyId, OfflinePayload>> {
+        self.broadcast_with_chains(phase, round, initial)
+            .map(|batch| batch.values)
+    }
+
+    fn broadcast_with_chains(
+        &self,
+        phase: Phase,
+        round: u32,
+        initial: Vec<(PartyId, OfflinePayload)>,
+    ) -> Result<BroadcastBatch> {
         let origin = self
             .config
             .origin(round)
@@ -420,9 +507,11 @@ impl ScheduledDriver {
         }
 
         let mut output: Option<BTreeMap<PartyId, OfflinePayload>> = None;
+        let mut sender_chains = BTreeMap::new();
         for &sender in &self.committee {
             let slot_id = SlotId {
                 sid: self.config.sid(),
+                phase,
                 protocol_round: round,
                 slot_id: 0,
                 designated_sender: sender,
@@ -451,6 +540,7 @@ impl ScheduledDriver {
                     } if *fault_round == round && *fault_sender == sender
                 )
             });
+            let mut accepted_chain = None;
             if !silent {
                 for payload in candidates.get(&sender).into_iter().flatten() {
                     let chain = Chain::initial(
@@ -458,13 +548,13 @@ impl ScheduledDriver {
                         payload.clone(),
                         &self.transport_keys[sender - 1],
                     )?;
-                    let arrival = origin.checked_add(self.config.d).ok_or_else(|| {
-                        RemediationError::Protocol("broadcast arrival overflow".into())
-                    })?;
+                    accepted_chain.get_or_insert_with(|| chain.clone());
                     for (receiver, slot) in slots.iter_mut().enumerate() {
                         if receiver + 1 == sender {
                             slot.send(origin, chain.clone(), &self.registry)?;
                         } else {
+                            let delay = self.broadcast_delay(round, sender, None, receiver + 1);
+                            let arrival = self.arrival(origin, delay)?;
                             pending
                                 .entry(arrival)
                                 .or_default()
@@ -483,10 +573,10 @@ impl ScheduledDriver {
                         &self.transport_keys[receiver],
                     )?;
                     for relay in relays {
-                        let arrival = now.checked_add(self.config.d).ok_or_else(|| {
-                            RemediationError::Protocol("relay arrival overflow".into())
-                        })?;
                         for target in 0..self.params.n {
+                            let delay =
+                                self.broadcast_delay(round, sender, Some(receiver + 1), target + 1);
+                            let arrival = self.arrival(now, delay)?;
                             next.push((arrival, target, relay.clone()));
                         }
                     }
@@ -531,6 +621,10 @@ impl ScheduledDriver {
                 }
             }
             let bytes = agreed.expect("nonempty honest-majority committee");
+            sender_chains.insert(
+                sender,
+                accepted_chain.expect("a valued broadcast has an initial sender chain"),
+            );
             let value = decode_payload(&bytes).ok_or_else(|| {
                 self.abort(phase, sender, "sender-signed payload is non-canonical")
             })?;
@@ -544,7 +638,10 @@ impl ScheduledDriver {
                 "incomplete agreed broadcast set".into(),
             ));
         }
-        Ok(output)
+        Ok(BroadcastBatch {
+            values: output,
+            sender_chains,
+        })
     }
 
     /// Execute every expected ordered pair through authenticated private slots.
@@ -552,20 +649,14 @@ impl ScheduledDriver {
     /// as complaint evidence. No adjudicator needs access to this private map.
     fn private_round(
         &self,
+        phase: Phase,
         round: u32,
         messages: Vec<(PartyId, PartyId, OfflinePayload)>,
     ) -> Result<Vec<BTreeMap<PartyId, PrivateMessage>>> {
-        let origin = self
-            .config
-            .origin(round)
-            .ok_or_else(|| RemediationError::Protocol("invalid private origin".into()))?;
         let deadline = self
             .config
             .private_deadline(round)
             .ok_or_else(|| RemediationError::Protocol("invalid private deadline".into()))?;
-        let arrival = origin
-            .checked_add(self.config.d)
-            .ok_or_else(|| RemediationError::Protocol("private arrival overflow".into()))?;
         let encoded: BTreeMap<(PartyId, PartyId), Vec<u8>> = messages
             .into_iter()
             .map(|(from, to, payload)| ((from, to), payload.encode()))
@@ -574,7 +665,7 @@ impl ScheduledDriver {
         for &to in &self.committee {
             let mut received = BTreeMap::new();
             for &from in &self.committee {
-                let mut slot = PrivateSlot::new(&self.config, round, from, to)?;
+                let mut slot = PrivateSlot::new(&self.config, phase, round, from, to)?;
                 let dropped = self.faults.iter().any(|fault| {
                     matches!(
                         fault,
@@ -592,12 +683,18 @@ impl ScheduledDriver {
                     })?;
                     let message = PrivateMessage::sign(
                         self.config.sid(),
+                        phase,
                         round,
                         from,
                         to,
                         payload.clone(),
                         &self.transport_keys[from - 1],
                     );
+                    let delay = self.private_delay(round, from, to);
+                    let origin = self.config.origin(round).ok_or_else(|| {
+                        RemediationError::Protocol("invalid private origin".into())
+                    })?;
+                    let arrival = self.arrival(origin, delay)?;
                     if slot.receive(arrival, &message, &self.registry[&from]) {
                         delivered = Some(message);
                     }
@@ -680,8 +777,10 @@ impl ScheduledDriver {
                 ));
             }
         }
-        let r2_wire = self.broadcast(phase, reveal_round, reveals)?;
-        let private_wire = self.private_round(reveal_round, private)?;
+        let r2_batch = self.broadcast_with_chains(phase, reveal_round, reveals)?;
+        let r2_wire = r2_batch.values;
+        let reveal_chains = r2_batch.sender_chains;
+        let private_wire = self.private_round(phase, reveal_round, private)?;
 
         let mut r1 = BTreeMap::new();
         let mut r2 = BTreeMap::new();
@@ -751,6 +850,7 @@ impl ScheduledDriver {
         let adoptions = self.complaint_round_at(
             phase,
             (reveal_round, complaint_round, defense_round),
+            &reveal_chains,
             &complaints,
             |dealer, accuser| dealt.get(&(dealer, accuser)).copied(),
             |dealer, accuser, payload| match payload {
@@ -784,10 +884,12 @@ impl ScheduledDriver {
         Ok(outputs)
     }
 
+    #[allow(clippy::too_many_arguments)] // explicit phase/slot/evidence context
     fn complaint_round_at<D, S, V>(
         &self,
         phase: Phase,
         rounds: (u32, u32, u32),
+        reveal_chains: &BTreeMap<PartyId, Chain>,
         complaints: &[Vec<Complaint>],
         defense_for: D,
         evidence_share: S,
@@ -855,11 +957,21 @@ impl ScheduledDriver {
                 match share {
                     Some(share) if share_verifies(dealer, accuser, &share) => {}
                     _ => {
-                        return Err(self.abort(
-                            phase,
-                            dealer,
-                            "authenticated private share is invalid",
-                        ))
+                        let reveal = reveal_chains.get(&dealer).cloned().ok_or_else(|| {
+                            RemediationError::Protocol(
+                                "missing signed reveal for dealt-share evidence".into(),
+                            )
+                        })?;
+                        let evidence =
+                            ScheduledDealtShareBlameToken::new(phase, reveal, message.clone());
+                        return Err(RemediationError::ProtocolAbortWithEvidence {
+                            abort: IdentifiableAbort {
+                                phase,
+                                blamed: vec![dealer],
+                                detail: "authenticated private share is invalid".into(),
+                            },
+                            evidence: Box::new(evidence),
+                        });
                     }
                 }
             }
@@ -1008,8 +1120,10 @@ impl ScheduledDriver {
                 private.push((party, receiver, OfflinePayload::Reshare(share)));
             }
         }
-        let deal_wire = self.broadcast(Phase::Triples, deal_round, deal_messages)?;
-        let private_wire = self.private_round(deal_round, private)?;
+        let deal_batch = self.broadcast_with_chains(Phase::Triples, deal_round, deal_messages)?;
+        let deal_wire = deal_batch.values;
+        let reveal_chains = deal_batch.sender_chains;
+        let private_wire = self.private_round(Phase::Triples, deal_round, private)?;
         let mut deals = BTreeMap::new();
         for &party in &self.committee {
             let Some(OfflinePayload::TripleDeal(deal)) = deal_wire.get(&party) else {
@@ -1086,6 +1200,7 @@ impl ScheduledDriver {
         let adoptions = self.complaint_round_at(
             Phase::Triples,
             (deal_round, complaint_round, defense_round),
+            &reveal_chains,
             &complaints,
             |dealer, accuser| dealt.get(&(dealer, accuser)).copied(),
             |_, _, payload| match payload {
@@ -1351,7 +1466,7 @@ fn scalar_maps(
 
 /// Minimal canonical payload set used by the executing offline driver.
 #[derive(Clone, Debug)]
-enum OfflinePayload {
+pub(crate) enum OfflinePayload {
     Dkg(DkgMessage),
     Complaints(Vec<Complaint>),
     Defenses(Vec<(PartyId, Scalar)>),
@@ -1363,8 +1478,8 @@ enum OfflinePayload {
 }
 
 #[derive(Clone, Debug)]
-struct TripleDeal {
-    com: FeldmanCommitment,
+pub(crate) struct TripleDeal {
+    pub(crate) com: FeldmanCommitment,
     x1: ProjectivePoint,
     x2: ProjectivePoint,
     proof: dleq::DleqProof,
@@ -1431,8 +1546,9 @@ impl OfflinePayload {
     }
 }
 
-fn encode_private_message(message: &PrivateMessage, out: &mut Vec<u8>) {
+pub(crate) fn encode_private_message(message: &PrivateMessage, out: &mut Vec<u8>) {
     out.extend_from_slice(&message.sid);
+    out.push(phase_to_byte(message.phase));
     out.extend_from_slice(&(message.round as u64).to_be_bytes());
     out.extend_from_slice(&(message.from as u64).to_be_bytes());
     out.extend_from_slice(&(message.to as u64).to_be_bytes());
@@ -1443,6 +1559,7 @@ fn encode_private_message(message: &PrivateMessage, out: &mut Vec<u8>) {
 
 fn decode_private_message(cursor: &mut Cursor<'_>) -> Option<PrivateMessage> {
     let sid = cursor.take(32)?.try_into().ok()?;
+    let phase = phase_from_byte(cursor.u8()?)?;
     let round = u32::try_from(cursor.u64()?).ok()?;
     let from = usize::try_from(cursor.u64()?).ok()?;
     let to = usize::try_from(cursor.u64()?).ok()?;
@@ -1451,6 +1568,7 @@ fn decode_private_message(cursor: &mut Cursor<'_>) -> Option<PrivateMessage> {
     let signature = cursor.value::<Signature>()?;
     Some(PrivateMessage {
         sid,
+        phase,
         round,
         from,
         to,
@@ -1459,7 +1577,13 @@ fn decode_private_message(cursor: &mut Cursor<'_>) -> Option<PrivateMessage> {
     })
 }
 
-fn decode_payload(bytes: &[u8]) -> Option<OfflinePayload> {
+pub(crate) fn decode_private_message_bytes(bytes: &[u8]) -> Option<PrivateMessage> {
+    let mut cursor = Cursor::new(bytes);
+    let message = decode_private_message(&mut cursor)?;
+    cursor.empty().then_some(message)
+}
+
+pub(crate) fn decode_payload(bytes: &[u8]) -> Option<OfflinePayload> {
     let mut cursor = Cursor::new(bytes);
     cursor
         .take(b"OHM-ECDSA/remediation-offline/v1".len())

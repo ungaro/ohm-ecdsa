@@ -209,6 +209,69 @@ fn presign_case(
     (x, nodes, result)
 }
 
+fn assert_live_record_signs(nodes: &mut [CertifiedNode], x: &AffinePoint, message: &[u8]) {
+    let params = Params::new(3, 2).unwrap();
+    let committee = params.parties();
+    let (transport_keys, registry) = registry_for(3, 120);
+    let root = compute_committee_root(&committee, &registry).unwrap();
+    let public = nodes[0].public_record(key_id(x), 1).unwrap();
+    let intent = SignIntent::new(
+        x,
+        0,
+        root,
+        1,
+        public.presign_sid,
+        message.to_vec(),
+        committee.clone(),
+        &public,
+    )
+    .unwrap();
+    let coordinator = SignIntent::coordinator(&committee, 1).unwrap();
+    let signed = SignedIntent::sign(intent.clone(), &transport_keys[coordinator - 1]);
+    let acks: Vec<_> = nodes
+        .iter_mut()
+        .map(|node| node.receive_intent(&signed, 0).unwrap())
+        .collect();
+    for node in nodes.iter_mut() {
+        for ack in &acks {
+            node.receive_ack(&intent, ack.clone());
+        }
+    }
+    let certificate = nodes[0].certificate_for(&intent).unwrap();
+    let shares: Vec<_> = nodes[..2]
+        .iter_mut()
+        .map(|node| node.release(&intent, &certificate, 0, |_| true).unwrap())
+        .collect();
+    let signature = nodes[0]
+        .verify_and_combine(&intent, &certificate, &shares)
+        .unwrap();
+    assert!(!bool::from(signature.s().is_high()));
+}
+
+fn evidence_context(
+    x: &AffinePoint,
+    nodes: &[CertifiedNode],
+) -> (SessionConfig, BTreeMap<PartyId, VerifyingKey>) {
+    let params = Params::new(3, 2).unwrap();
+    let registry = nodes[0].registry().clone();
+    let root = compute_committee_root(&params.parties(), &registry).unwrap();
+    (
+        SessionConfig::presign(
+            &params,
+            key_id(x),
+            0,
+            IdRange::exact(1),
+            root,
+            PRESIGN_SLOT_COUNT,
+            100,
+            2,
+            3,
+            5,
+        ),
+        registry,
+    )
+}
+
 #[test]
 fn certified_full_arc_and_non_vacuity() {
     let mut fixture = Fixture::new(3, 2, 1, &[b"certified remediation signing"]);
@@ -272,10 +335,26 @@ fn bad_private_share_evidence_blames_dealer_without_defense() {
         to: 2,
     });
     match result {
-        Err(RemediationError::ProtocolAbort(abort)) => {
+        Err(RemediationError::ProtocolAbortWithEvidence { abort, evidence }) => {
             assert_eq!(abort.phase, Phase::Triples);
             assert_eq!(abort.blamed, vec![1]);
             assert_eq!(abort.detail, "authenticated private share is invalid");
+            let params = Params::new(3, 2).unwrap();
+            let (config, registry) = evidence_context(&x, &nodes);
+            assert!(evidence.verify(&config, &params.parties(), &registry));
+            let bytes = evidence.to_bytes();
+            let decoded =
+                ohm_ecdsa_remediation::evidence::ScheduledDealtShareBlameToken::from_bytes(&bytes)
+                    .expect("scheduled evidence roundtrip");
+            assert_eq!(decoded, *evidence);
+            assert!(
+                ohm_ecdsa_remediation::evidence::ScheduledDealtShareBlameToken::audit(
+                    &bytes,
+                    &config,
+                    &params.parties(),
+                    &registry,
+                )
+            );
         }
         other => panic!("expected evidence-based dealer abort, got {other:?}"),
     }
@@ -294,7 +373,7 @@ fn correct_defense_cannot_reframe_bad_signed_private_share() {
             to: 2,
         });
         match result {
-            Err(RemediationError::ProtocolAbort(abort)) => {
+            Err(RemediationError::ProtocolAbortWithEvidence { abort, .. }) => {
                 assert_eq!(abort.phase, Phase::Triples);
                 assert_eq!(abort.blamed, vec![1]);
                 assert_eq!(abort.detail, "authenticated private share is invalid");
@@ -303,6 +382,144 @@ fn correct_defense_cannot_reframe_bad_signed_private_share() {
         }
         assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
     }
+}
+
+#[test]
+fn scheduled_h4_triple_reshare_evidence_roundtrips() {
+    let (x, nodes, result) = faulted_presign(OfflineFault::BadPrivateShare {
+        round: 9,
+        from: 1,
+        to: 2,
+    });
+    let Err(RemediationError::ProtocolAbortWithEvidence { abort, evidence }) = result else {
+        panic!("expected triple re-share evidence");
+    };
+    assert_eq!(abort.phase, Phase::Triples);
+    assert_eq!(abort.blamed, vec![1]);
+    let params = Params::new(3, 2).unwrap();
+    let (config, registry) = evidence_context(&x, &nodes);
+    assert_eq!(evidence.reveal.slot.protocol_round, 9);
+    assert!(evidence.verify(&config, &params.parties(), &registry));
+    let bytes = evidence.to_bytes();
+    assert!(
+        ohm_ecdsa_remediation::evidence::ScheduledDealtShareBlameToken::audit(
+            &bytes,
+            &config,
+            &params.parties(),
+            &registry,
+        )
+    );
+}
+
+#[test]
+fn scheduled_h4_signed_mutations_and_malformed_payload_controls() {
+    let fault = OfflineFault::BadPrivateShare {
+        round: 2,
+        from: 1,
+        to: 2,
+    };
+    let (x, nodes, result) = faulted_presign(fault.clone());
+    let Err(RemediationError::ProtocolAbortWithEvidence {
+        evidence: token, ..
+    }) = result
+    else {
+        panic!("expected scheduled H-4 evidence");
+    };
+    let params = Params::new(3, 2).unwrap();
+    let committee = params.parties();
+    let (config, registry) = evidence_context(&x, &nodes);
+    let (transport_keys, _) = registry_for(3, 120);
+    let reject =
+        |label: &str,
+         candidate: &ohm_ecdsa_remediation::evidence::ScheduledDealtShareBlameToken| {
+            assert!(
+                !candidate.verify(&config, &committee, &registry),
+                "accepted scheduled-token mutation: {label}"
+            );
+        };
+
+    let mut tampered_reveal = token.clone();
+    let last = tampered_reveal.reveal.payload.len() - 1;
+    tampered_reveal.reveal.payload[last] ^= 1;
+    reject("tampered reveal signature", &tampered_reveal);
+
+    let mut wrong_phase_reveal = token.clone();
+    wrong_phase_reveal.reveal = Chain::initial(
+        SlotId {
+            phase: Phase::Presign,
+            ..token.reveal.slot.clone()
+        },
+        token.reveal.payload.clone(),
+        &transport_keys[0],
+    )
+    .unwrap();
+    reject("correctly signed wrong-phase reveal", &wrong_phase_reveal);
+
+    for (label, phase, sid, round, from, to, signer) in [
+        ("private phase", Phase::Presign, config.sid(), 2, 1, 2, 0),
+        ("private round", Phase::Triples, config.sid(), 3, 1, 2, 0),
+        ("private sid", Phase::Triples, [91; 32], 2, 1, 2, 0),
+        ("private dealer", Phase::Triples, config.sid(), 2, 2, 2, 1),
+    ] {
+        let mut candidate = token.clone();
+        candidate.share = PrivateMessage::sign(
+            sid,
+            phase,
+            round,
+            from,
+            to,
+            token.share.payload.clone(),
+            &transport_keys[signer],
+        );
+        reject(label, &candidate);
+    }
+
+    let (_, other_nodes, other_result) = presign_case(&[fault], |other| {
+        other.start_time += 1;
+    });
+    let Err(RemediationError::ProtocolAbortWithEvidence {
+        evidence: other_token,
+        ..
+    }) = other_result
+    else {
+        panic!("expected other-session evidence");
+    };
+    assert_ne!(other_token.reveal.slot.sid, token.reveal.slot.sid);
+    assert!(!other_nodes.is_empty());
+    let mut foreign_reveal = token.clone();
+    foreign_reveal.reveal = other_token.reveal;
+    reject("foreign signed reveal", &foreign_reveal);
+
+    // If the dealer itself signs a malformed private payload, that is genuine
+    // evidence of the driver's authenticated-fault branch, not a forgery.
+    let mut malformed = token.clone();
+    malformed.share = PrivateMessage::sign(
+        config.sid(),
+        Phase::Triples,
+        2,
+        1,
+        2,
+        vec![0],
+        &transport_keys[0],
+    );
+    assert!(malformed.verify(&config, &committee, &registry));
+
+    let bytes = token.to_bytes();
+    for end in 0..bytes.len() {
+        assert!(
+            ohm_ecdsa_remediation::evidence::ScheduledDealtShareBlameToken::from_bytes(
+                &bytes[..end]
+            )
+            .is_none(),
+            "scheduled token truncation at {end} decoded"
+        );
+    }
+    let mut trailing = bytes;
+    trailing.push(0);
+    assert!(
+        ohm_ecdsa_remediation::evidence::ScheduledDealtShareBlameToken::from_bytes(&trailing)
+            .is_none()
+    );
 }
 
 #[test]
@@ -404,42 +621,136 @@ fn missing_private_inputs_are_repaired_and_sign_without_blame() {
 
     // The recovered records must produce an ordinary valid signature, not merely
     // reach completion. This is AA-3 plus the multi-complaint AA-4 control.
-    let params = Params::new(3, 2).unwrap();
-    let committee = params.parties();
-    let (transport_keys, registry) = registry_for(3, 120);
-    let root = compute_committee_root(&committee, &registry).unwrap();
-    let public = nodes[0].public_record(key_id(&x), 1).unwrap();
-    let intent = SignIntent::new(
-        &x,
-        0,
-        root,
-        1,
-        public.presign_sid,
-        b"recovered through public defenses".to_vec(),
-        committee.clone(),
-        &public,
-    )
-    .unwrap();
-    let coordinator = SignIntent::coordinator(&committee, 1).unwrap();
-    let signed = SignedIntent::sign(intent.clone(), &transport_keys[coordinator - 1]);
-    let acks: Vec<_> = nodes
-        .iter_mut()
-        .map(|node| node.receive_intent(&signed, 0).unwrap())
-        .collect();
-    for node in &mut nodes {
-        for ack in &acks {
-            node.receive_ack(&intent, ack.clone());
+    assert_live_record_signs(&mut nodes, &x, b"recovered through public defenses");
+    // AA-3 and the no-evidence branch of BB-1/H-2 are repaired.
+}
+
+#[test]
+fn nonuniform_delays_within_bounds_preserve_full_arc() {
+    // Every initial chain, relay, and private input gets an independent delay in
+    // 0..=d. This exercises split delivery rather than merely shifting all
+    // deliveries by the same constant.
+    let mut faults = Vec::new();
+    for round in 1..=PRESIGN_SLOT_COUNT {
+        for sender in 1..=3 {
+            for receiver in 1..=3 {
+                if receiver != sender {
+                    faults.push(OfflineFault::DelayBroadcast {
+                        round,
+                        sender,
+                        relayer: None,
+                        receiver,
+                        delay: (round as u64 + sender as u64 + receiver as u64) % 4,
+                    });
+                }
+            }
+            for relayer in 1..=3 {
+                if relayer == sender {
+                    continue;
+                }
+                for receiver in 1..=3 {
+                    faults.push(OfflineFault::DelayBroadcast {
+                        round,
+                        sender,
+                        relayer: Some(relayer),
+                        receiver,
+                        delay: (round as u64 + 2 * relayer as u64 + receiver as u64) % 4,
+                    });
+                }
+            }
+        }
+        for from in 1..=3 {
+            for to in 1..=3 {
+                faults.push(OfflineFault::DelayPrivate {
+                    round,
+                    from,
+                    to,
+                    delay: (round as u64 + from as u64 + 2 * to as u64) % 4,
+                });
+            }
         }
     }
-    let certificate = nodes[0].certificate_for(&intent).unwrap();
-    let shares: Vec<_> = nodes[..2]
-        .iter_mut()
-        .map(|node| node.release(&intent, &certificate, 0, |_| true).unwrap())
-        .collect();
-    nodes[0]
-        .verify_and_combine(&intent, &certificate, &shares)
-        .unwrap();
-    // AA-3 and the no-evidence branch of BB-1/H-2 are repaired.
+
+    let (x, mut nodes, result) = presign_case(&faults, |_| {});
+    let digests = result.expect("all per-link delays are at most d");
+    assert!(digests.windows(2).all(|pair| pair[0] == pair[1]));
+    assert_live_record_signs(&mut nodes, &x, b"nonuniform scheduled delivery");
+
+    // The same asymmetric schedule must not split an equivocating sender's slot
+    // into a value at one honest receiver and bottom at another.
+    let mut split_faults = faults;
+    split_faults.push(OfflineFault::EquivocateBroadcast {
+        round: 1,
+        sender: 1,
+        alternate: b"conflicting candidate".to_vec(),
+    });
+    let (x, nodes, result) = presign_case(&split_faults, |_| {});
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(
+                abort.detail,
+                "two conflicting sender-signed broadcast candidates"
+            );
+        }
+        other => panic!("expected attributed split equivocation, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+}
+
+#[test]
+fn deadline_delivery_mutations_are_non_vacuous() {
+    // Round 1 has origin 100 and deadline 110 in this fixture. Arrival exactly
+    // at the deadline is too late; ignoring DelayBroadcast would make this pass.
+    let (x, nodes, result) = presign_case(
+        &[
+            OfflineFault::DelayBroadcast {
+                round: 1,
+                sender: 1,
+                relayer: None,
+                receiver: 2,
+                delay: 10,
+            },
+            OfflineFault::DelayBroadcast {
+                round: 1,
+                sender: 1,
+                relayer: Some(3),
+                receiver: 2,
+                delay: 7,
+            },
+        ],
+        |_| {},
+    );
+    assert!(matches!(result, Err(RemediationError::Protocol(_))));
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+
+    // Round 2's private deadline is origin 115 + W = 120. The bad signed share
+    // therefore is not accepted evidence; its equally bad public defense still
+    // blames the dealer. Without DelayPrivate this takes the evidence branch.
+    let (x, nodes, result) = presign_case(
+        &[
+            OfflineFault::BadPrivateShare {
+                round: 2,
+                from: 1,
+                to: 2,
+            },
+            OfflineFault::DelayPrivate {
+                round: 2,
+                from: 1,
+                to: 2,
+                delay: 5,
+            },
+        ],
+        |_| {},
+    );
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(abort.detail, "missing or invalid defense");
+        }
+        other => panic!("expected late-input defense failure, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
 }
 
 #[test]
@@ -789,6 +1100,7 @@ fn ds_slot(
     let (_, registry) = registry_for(n, 44);
     let slot = SlotId {
         sid: [sid; 32],
+        phase: Phase::KeyGen,
         protocol_round: 1,
         slot_id: 0,
         designated_sender: sender,
@@ -804,12 +1116,14 @@ fn cross_slot_chain_replay_is_rejected() {
     let (keys, _) = registry_for(5, 44);
     let target = SlotId {
         sid: [1; 32],
+        phase: Phase::KeyGen,
         protocol_round: 2,
         slot_id: 5,
         designated_sender: 1,
     };
     let foreign = SlotId {
         sid: [9; 32],
+        phase: Phase::KeyGen,
         protocol_round: 7,
         slot_id: 5,
         designated_sender: 3,
@@ -845,6 +1159,7 @@ fn early_buffer_opens_before_duplicate_check_and_before_decision() {
     let (keys, _) = registry_for(5, 44);
     let id = SlotId {
         sid: [82; 32],
+        phase: Phase::KeyGen,
         protocol_round: 1,
         slot_id: 0,
         designated_sender: 1,
@@ -884,6 +1199,7 @@ fn assert_t1_boundary(t: usize) {
     let (keys, _) = registry_for(n, 44);
     let slot = SlotId {
         sid: [77; 32],
+        phase: Phase::KeyGen,
         protocol_round: 1,
         slot_id: 0,
         designated_sender: 1,
@@ -931,6 +1247,7 @@ fn t1_mutation_with_short_window_splits() {
     let (keys, _) = registry_for(n, 44);
     let slot = SlotId {
         sid: [78; 32],
+        phase: Phase::KeyGen,
         protocol_round: 1,
         slot_id: 0,
         designated_sender: 1,
@@ -970,6 +1287,7 @@ fn silent_sender_full_length_and_candidate_cap() {
 
     let slot = SlotId {
         sid: [80; 32],
+        phase: Phase::KeyGen,
         protocol_round: 1,
         slot_id: 0,
         designated_sender: 1,
@@ -987,6 +1305,7 @@ fn silent_sender_full_length_and_candidate_cap() {
         let chain = Chain::initial(
             SlotId {
                 sid: [81; 32],
+                phase: Phase::KeyGen,
                 protocol_round: 1,
                 slot_id: 0,
                 designated_sender: 1,
@@ -1014,16 +1333,32 @@ fn private_deadline_complaint_and_fixed_empty_rounds() {
     let x = [7; 33];
     let root = compute_committee_root(&params.parties(), &registry).unwrap();
     let config = SessionConfig::presign(&params, x, 0, IdRange::exact(4), root, 4, 100, 2, 3, 5);
-    let mut slot = PrivateSlot::new(&config, 1, 1, 2).unwrap();
-    let early = PrivateMessage::sign(config.sid(), 1, 1, 2, b"share".to_vec(), &keys[0]);
+    let mut slot = PrivateSlot::new(&config, Phase::Presign, 1, 1, 2).unwrap();
+    let early = PrivateMessage::sign(
+        config.sid(),
+        Phase::Presign,
+        1,
+        1,
+        2,
+        b"share".to_vec(),
+        &keys[0],
+    );
     assert!(slot.receive(90, &early, &registry[&1]));
     assert_eq!(slot.outcome(0), PrivateOutcome::Accepted(b"share".to_vec()));
 
-    let mut missing = PrivateSlot::new(&config, 1, 1, 2).unwrap();
+    let mut missing = PrivateSlot::new(&config, Phase::Presign, 1, 1, 2).unwrap();
     assert_eq!(missing.outcome(104), PrivateOutcome::Pending);
     assert_eq!(missing.outcome(105), PrivateOutcome::Missing);
     assert!(missing.complaint_required(105));
-    let late = PrivateMessage::sign(config.sid(), 1, 1, 2, b"late".to_vec(), &keys[0]);
+    let late = PrivateMessage::sign(
+        config.sid(),
+        Phase::Presign,
+        1,
+        1,
+        2,
+        b"late".to_vec(),
+        &keys[0],
+    );
     assert!(!missing.receive(105, &late, &registry[&1]));
 
     let schedule = VssSchedule { commit_round: 1 };

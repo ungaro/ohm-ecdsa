@@ -5,10 +5,12 @@ proof. It instantiates the construction in [`C3-H3.md`](./C3-H3.md), whose desig
 was judged conditionally sound with Z-1–Z-4 closed at the design level. External
 review of `4ecd74d` found no flaw in the game order, distribution arguments, or
 query accounting, but required DD-1–DD-4 to be closed; see the
-[review record](../reviews/2026-12-03-dd-review.md). This revision replaces
-forking with straight-line generic-group extraction and incorporates the other
-three findings. Those revisions await line-by-line review. No C2/C5, UC,
-production, or legacy-protocol claim is made. The repository remains **UNSOUND**.
+[DD review](../reviews/2026-12-03-dd-review.md). Review of `894fca8` closed
+DD-2–DD-4, confirmed DD-1's straight-line approach, and required EE-1/EE-2
+corrections for challenge grinding and generic-model accounting; see the
+[EE review](../reviews/2026-12-03-ee-review.md). This revision incorporates those
+corrections and awaits another line-by-line check. No C2/C5, UC, production, or
+legacy-protocol claim is made. The repository remains **UNSOUND**.
 
 This document supersedes any proposed reuse of the withdrawn manuscript's old
 §5/§8.3/§13 assembly. Those sections sampled the challenge key/nonces or asserted
@@ -66,7 +68,7 @@ aborted sessions unless explicitly restricted to the selected external ceremony.
 | `Q_Σ` | Distinct adversarial `OpenPower`/`Mul` proof instances accepted across all sessions |
 | `Q_sim` | Honest `OpenPower`/`Mul` proofs replaced by response-first simulation |
 | `Q_H` | Total Fiat–Shamir random-oracle queries, including cross-session, interleaved, and simulator queries; `Q_H≥1` when `Q_Σ>0` |
-| `Q_G` | Generic-group operations made by `A` and by the reduction while simulating **all** ceremonies, including secp256k1 operations inside transport signing and verification |
+| `Q_G` | Generic-group oracle-query budget for `A` and the reduction across **all** ceremonies, including transport signing/verification; every scalar multiplication costs `O(log q)` queries, not one |
 | `N_ps`, `N_s` | Presignature and signing queries made to the **selected external** Groth–Shoup game, including attempts returning `fail` |
 | `N` | `N_ps+N_s+Q_G`, the external Theorem-3 query budget |
 | `U` | Maximum number of unused presignatures outstanding in the selected external game; always `U≤N_ps` |
@@ -217,10 +219,18 @@ does not rewind.
 
 The primary G2 argument uses no rewinding. The generic-group challenger records a
 canonical representation of every group-element handle as a linear polynomial in
-the initial group inputs. Before G4, the hash-to-curve output `h` is an independent
-such input and the reduction does not know `log_g h`. The representation log covers
-adversarial and simulator operations in every concurrent session, including group
-operations used by transport signatures.
+the initial group inputs. Following the pinned paper's Figure 3 and lazy-simulation
+rule, an adversary may also submit an encoding never produced by the oracle: the
+challenger assigns it a fresh random scalar known to the challenger and logs that
+constant representation. Thus even fresh adversarial encodings have logged
+representations. Before G4, the hash-to-curve output `h` is an independent initial
+input and the reduction does not know `log_g h`.
+
+The representation log covers adversarial and simulator operations in every
+concurrent session, including transport signatures. `Q_G` is the resulting oracle-
+query count, not merely a count of high-level operations: following the same paper,
+each scalar multiplication is charged `O(log q)` group queries (a few hundred at
+secp256k1), including multiplications performed by the simulator.
 
 For an `OpenPower` proof, the representations of `A₁` and `A₂` expose the candidate
 announcement coefficients `(r,r′)` and the coefficient of `Q` in `A₂`. For a `Mul`
@@ -238,36 +248,38 @@ Mul:        b  = (z_b−r_b)/c,   b′  = (z_b′−r_b′)/c,
 If the two announcements do not use the same coefficient (`r` for `OpenPower`,
 `r_b` for `Mul`), or contain unexpected components, an accepting proof instead
 gives an alternative group representation or a nontrivial affine equation in the
-fresh random challenge. There are two verification equations per proof, and the
-zero-challenge case is counted separately. Generic-handle collisions and the
-resulting discrete-log relations are conservatively covered by `δ_GG`. Thus the
-per-proof straight-line extraction failure is bounded by
+fresh random challenge. The two verification equations give at most two accepting
+challenges per false statement and query. The adversary may grind by querying the
+same statement repeatedly, so the bound must use the **global** `Q_H`, not a
+constant per accepted proof. Adding one zero-challenge failure allowance per
+accepted proof gives
 
 ```text
-δ_ext = min { 1, δ_GG + 3/q }.                                      (6)
+δ_challenge = (2·Q_H + Q_Σ)/q.                                      (6)
 ```
 
-The extracted pair is then compared with the tracked pair. If it differs, the case
-splits in §§3.2–3.4 yield two representations and hence `log_g h`; if it agrees,
-the tracked statement was not bad. This argument is straight-line: the adversary is
-run once, and `Q_H` does not enter a square-root soundness loss. A union over all
-accepted adversarial proof instances, including aborted and interleaved sessions,
-gives
+Generic-handle collisions and the resulting discrete-log relations are global
+events and are charged exactly once through `δ_GG`. The extracted pair is compared
+with the tracked pair. If it differs, the case splits in §§3.2–3.4 yield two
+representations and hence `log_g h`; if it agrees, the tracked statement was not
+bad. This argument is straight-line: the adversary is run once, and `Q_H` enters
+linearly rather than through a square-root forking loss. Across all accepted,
+aborted, and interleaved proof sessions,
 
 ```text
-Pr[BadPower ∨ BadMul] ≤ Q_Σ·δ_ext.                                  (7)
+Pr[BadPower ∨ BadMul] ≤ δ_GG + δ_challenge.                         (7)
 ```
 
-The direct binding event needs no proof extraction:
+Any `BadBind` likewise yields a DLOG relation in the same global generic game:
 
 ```text
-Pr[BadBind] ≤ Q_B·δ_DL ≤ Q_B·δ_GG.                                  (8)
+Pr[BadBind] ≤ δ_GG.                                                 (8)
 ```
 
 Consequently the primary soundness allowance is
 
 ```text
-Δ_sound ≤ Q_B·δ_GG + Q_Σ·(δ_GG+3/q).                                (9)
+Δ_sound ≤ δ_GG + (2·Q_H + Q_Σ)/q.                                   (9)
 ```
 
 All representation logs, position guesses, and acceptance checks use public
@@ -285,7 +297,7 @@ adversary's view in `Gj−1` and `Gj`.
 |---|---|---|
 | G0 | Real multi-ceremony protocol | — |
 | G1 | Abort on `BadAuth` or `BadDomain` | `Δ_1 ≤ Q_ID·δ_EUF+δ_dom` |
-| G2 | Track dealings; abort on `BadBind`, `BadPower`, or `BadMul` | `Δ_2 ≤ Q_B·δ_GG+Q_Σ·(δ_GG+3/q)` |
+| G2 | Track dealings; abort on `BadBind`, `BadPower`, or `BadMul` | `Δ_2 ≤ δ_GG+(2·Q_H+Q_Σ)/q` |
 | G3 | Response-first simulation of every honest `OpenPower`/`Mul` proof | `Δ_3 ≤ Q_sim·Q_H/q` |
 | G4 | Program hash-to-curve as `h=ζg`, with known uniform nonzero `ζ` | `Δ_4=0` |
 | G5 | Replace honest-dealing bookkeeping by combined-polynomial bookkeeping | `Δ_5=0` |
@@ -428,9 +440,10 @@ The following operations are sufficient.
    shares of each difference remain known from the tracked inputs. The joint
    independence argument is in §6.
 7. **Signing.** Make one external full-message signing query for the consumed
-   presignature and receive `(r,s_ext)`. If the external game returns the raw
-   scalar, set `s_raw=s_ext`. If it returns a low-`s`-normalized scalar, recover
-   the raw sign publicly: test `s_ext` and `−s_ext mod q` and select the unique
+   presignature and receive `(r,s_ext)`. The pinned Groth–Shoup signing oracle
+   returns `(R,s,t)` with raw `s`, so set `s_raw=s_ext` for that source. If another
+   external game returns a low-`s`-normalized scalar, recover the raw sign publicly:
+   test `s_ext` and `−s_ext mod q` and select the unique
    nonzero candidate satisfying
 
    ```text
@@ -551,7 +564,7 @@ Let
 
 ```text
 Δ_auth  = Q_ID·δ_EUF + δ_dom,
-Δ_sound = Q_B·δ_GG + Q_Σ·(δ_GG+3/q),
+Δ_sound = δ_GG + (2·Q_H+Q_Σ)/q,
 Δ_zk    = Q_sim·Q_H/q,
 Δ_fail  = O((N_ps+N_s)/q).                                            (10)
 ```
@@ -583,13 +596,14 @@ non-identity random-oracle output and programming-at-start rule. A concrete
 hash-to-curve implementation with a different output distribution requires a new
 analysis rather than silently setting this term to zero.
 
-The soundness term now supports a non-vacuous EC-GGM calculation. For example,
-with `q≈2²⁵⁶`, `Q_G=2⁸⁰`, and `Q_B=Q_Σ=2³⁰`, equations (1) and (9) give
-`Δ_sound≈2⁻⁶⁵` (the additional `3Q_Σ/q` term is negligible at those values). This
-is only the G2 soundness term, **not** a claimed security level for the complete
-protocol: authentication, `Q_X`, the hash properties, and the remaining Theorem-3
-terms must be evaluated separately. The older forking calculation is retained in
-Appendix A only as an asymptotic fallback and is not part of (11).
+The soundness term supports a non-vacuous EC-GGM calculation. For example, with
+`q≈2²⁵⁶`, `Q_G=2⁸⁰`, `Q_H=2⁶⁰`, and `Q_Σ=2³⁰`, equations (1) and (9) give
+`Δ_sound≈2⁻⁹⁶`. The previously quoted `2⁻⁶⁵` remains a valid but unnecessarily
+loose upper bound. This is only the G2 soundness term, **not** a claimed security
+level for the complete protocol: authentication, `Q_X`, the hash properties, and
+the remaining Theorem-3 terms must be evaluated separately. The older forking
+calculation is retained in Appendix A only as an asymptotic fallback and is not
+part of (11).
 
 ## 9. Reviewer checklist
 
@@ -597,7 +611,7 @@ Appendix A only as an asymptotic fallback and is not part of (11).
    concurrent session without external scalars, including more than `T` honest
    receivers and every complaint/defense path?
 2. Are the straight-line representation extraction, complete case splits in
-   §§3.2–3.4, `δ_GG` normalization, and `3/q` per-proof allowance exact?
+   §§3.2–3.4, global `δ_GG`, and `(2·Q_H+Q_Σ)/q` challenge-grinding allowance exact?
 3. Is the `Q_sim·Q_H/q` programming bound valid for every context-bound honest
    proof, including repeated statements and adversarial prequeries?
 4. Does the removal of commit–reveal leave G5's rushing-corrupt-dealing extraction

@@ -126,9 +126,10 @@ learns the external key or nonce. External review judges the plan conditionally
 sound with Z-1–Z-4 met at the design level. The
 [game-sequence draft](./remediation/C3-H3-GAMES.md) supplies explicit hybrids,
 query counts, and a candidate bound. Review of `4ecd74d` found no flaw in its game
-order, distributions, or accounting, subject to DD-1–DD-4. The current revision
-uses straight-line EC-GGM extraction and addresses those findings; the revisions
-await line-by-line review. Its Lean module checks algebraic equations only. This is
+order and distributions. Review of `894fca8` closed DD-2–DD-4 and confirmed DD-1's
+straight-line approach; the current revision addresses EE-1 challenge grinding and
+EE-2 fresh-encoding/query-cost accounting and awaits another line-by-line check.
+Its Lean module checks algebraic equations only. This is
 not an accepted reduction or a security-status upgrade. Packed mode, legacy complaint
 paths, blame tokens, storage lifecycle, and medium/low implementation findings
 remain separate remediation work.

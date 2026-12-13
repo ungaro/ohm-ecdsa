@@ -87,7 +87,7 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 | Legacy one-round S1 signing | **PROHIBITED** until certified agreed intent, durable at-most-once acknowledgement, and burn-before-release (C-1) |
 | Current echo acceptor | **NOT CONSISTENT** at `n = 2T−1` (H-1) |
 | Legacy core/node complaint arbitration | **FRAMING-FAULTY** (H-2); isolated signed-evidence repair confirmed at `9c34f8f`, subject to CC-1 timing assumption |
-| Legacy blame-token verifier | **FORGEABLE** against an honest dealer (H-4); an isolated signed-reveal token repair exists but is unreviewed and unintegrated |
+| Legacy blame-token verifier | **FORGEABLE** against an honest dealer (H-4); unreviewed core-envelope and scheduled-driver token candidates exist, but the legacy auditor is unchanged |
 | HD tweaks and re-randomization | **OUTSIDE ANY THEOREM** (M-8; G1 remains open) |
 | Testnet/frontend demonstrations | **HISTORICAL INTEROPERABILITY ONLY**, not safe signing evidence |
 
@@ -101,12 +101,12 @@ simulation plan. External review assessed it **conditionally sound as a plan**
 with Z-1–Z-4 met at the design level. The
 [game-sequence and query-accounting draft](./remediation/C3-H3-GAMES.md) was judged
 **conditionally sound as a proof draft** at `4ecd74d`: external review found no
-flaw in the game order, distribution arguments, or query accounting, but required
-DD-1–DD-4 to be closed. The current revision replaces vacuous forking soundness
-with straight-line EC-GGM extraction, tracks excess-receiver/defense pairs, defines
-raw-`s` recovery, and bounds adversary-driven unused presignatures. These revisions
-await line-by-line review. No accepted proof or C2/C5 repair is claimed; all C1–C6
-rows stay withdrawn.
+flaw in the game order or distribution arguments. Review of `894fca8` closed
+DD-2–DD-4 and confirmed DD-1's straight-line approach, while EE-1 required global
+challenge-grinding accounting and EE-2 required fresh-encoding and `O(log q)`
+scalar-multiplication costs. The current revision incorporates those corrections
+and awaits another line-by-line check. No accepted proof or C2/C5 repair is claimed;
+all C1–C6 rows stay withdrawn.
 
 A future status upgrade requires, in order:
 
@@ -116,10 +116,11 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views. An executing in-process DKG/presign driver and 30 remediation
-   tests now exist, including signed-evidence complaint/framing controls and the
-   isolated H-4 token forgery/mutation matrix, but do not cover the complete matrix
-   or repair the legacy node;
+   split views. An executing in-process DKG/presign driver and 34 remediation
+   tests now exist, including nonuniform per-link delivery/deadline controls,
+   signed-evidence complaint/framing controls, and the isolated H-4 token
+   forgery/mutation matrix, but do not cover the complete matrix or repair the
+   legacy node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,
    with running-machine rollback excluded or handled by external monotonic
    state, and with offline timing retained as a key-safety assumption unless a

@@ -6,16 +6,18 @@ use k256::ecdsa::signature::{Signer, Verifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-use ohm_ecdsa::PartyId;
+use ohm_ecdsa::{PartyId, Phase};
 
+use crate::schedule::phase_to_byte;
 use crate::{RemediationError, Result};
 
-const MAX_PAYLOAD_BYTES: usize = 1 << 20;
+pub(crate) const MAX_PAYLOAD_BYTES: usize = 1 << 20;
 
 /// Exact broadcast slot, signed into every chain link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SlotId {
     pub sid: [u8; 32],
+    pub phase: Phase,
     pub protocol_round: u32,
     pub slot_id: u32,
     pub designated_sender: PartyId,
@@ -24,6 +26,7 @@ pub struct SlotId {
 impl SlotId {
     fn encode(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.sid);
+        out.push(phase_to_byte(self.phase));
         out.extend_from_slice(&self.protocol_round.to_be_bytes());
         out.extend_from_slice(&self.slot_id.to_be_bytes());
         out.extend_from_slice(&(self.designated_sender as u64).to_be_bytes());
@@ -31,7 +34,7 @@ impl SlotId {
 }
 
 /// One candidate payload and its ordered signature chain.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chain {
     pub slot: SlotId,
     pub payload: Vec<u8>,
@@ -61,7 +64,7 @@ impl Chain {
 
     fn link_bytes(slot: &SlotId, payload: &[u8], prefix: &[PartyId]) -> Vec<u8> {
         let digest: [u8; 32] = Sha256::digest(payload).into();
-        let mut out = b"OHM-ECDSA/ds-chain/v1".to_vec();
+        let mut out = b"OHM-ECDSA/ds-chain/v2".to_vec();
         slot.encode(&mut out);
         out.extend_from_slice(&digest);
         out.extend_from_slice(&(prefix.len() as u64).to_be_bytes());

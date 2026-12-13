@@ -31,6 +31,11 @@ pub enum RemediationError {
     InvalidChain,
     #[error("offline protocol aborted: {0:?}")]
     ProtocolAbort(ohm_ecdsa::IdentifiableAbort),
+    #[error("offline protocol aborted with dealt-share evidence: {abort:?}")]
+    ProtocolAbortWithEvidence {
+        abort: ohm_ecdsa::IdentifiableAbort,
+        evidence: Box<crate::evidence::ScheduledDealtShareBlameToken>,
+    },
     #[error("offline protocol failed: {0}")]
     Protocol(String),
 }

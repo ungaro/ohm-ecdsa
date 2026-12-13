@@ -6,7 +6,7 @@ use libfuzzer_sys::fuzz_target;
 use ohm_ecdsa::dkg::{DkgBcast1, DkgBcast2, DkgP2P};
 use ohm_ecdsa::transport::{Decode, DkgMessage, Encode, Envelope, SignedEnvelope};
 use ohm_ecdsa::vss::FeldmanCommitment;
-use ohm_ecdsa_remediation::evidence::DealtShareBlameToken;
+use ohm_ecdsa_remediation::evidence::{DealtShareBlameToken, ScheduledDealtShareBlameToken};
 
 // Every Decode impl fed with the input AND every prefix of it (split
 // points at every byte offset): no panic, no out-of-bounds read, and a
@@ -48,4 +48,5 @@ fuzz_target!(|data: &[u8]| {
     check::<Envelope<DkgMessage>>(data);
     check::<SignedEnvelope<DkgMessage>>(data);
     check::<DealtShareBlameToken>(data);
+    check::<ScheduledDealtShareBlameToken>(data);
 });
