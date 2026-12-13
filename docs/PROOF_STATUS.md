@@ -117,8 +117,10 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views. An executing in-process DKG/presign driver and 35 remediation
-   tests now exist, including nonuniform and candidate-selective delivery, a
+   split views. An executing in-process DKG/presign driver, strict per-node
+   message-driven DKG→presign→certified-sign state machines, 59 remediation tests,
+   and four real-TCP/buffering integration tests now exist, including
+   nonuniform and candidate-selective delivery, a
    3-of-5 relay-of-relay schedule, accept/reject boundary controls, signed-
    evidence complaint/framing controls, and the isolated H-4 token forgery/
    mutation matrix, but do not cover the complete matrix or repair the legacy
@@ -128,7 +130,9 @@ A future status upgrade requires, in order:
    state, and with offline timing retained as a key-safety assumption unless a
    separate P1–P4 split-view privacy proof closes it;
 4. a valid C2/C5 strategy using either the actual auxiliary view or hiding
-   commitments;
+   commitments; the isolated fixed-CRS Pedersen VSS, `OpenPower`, and product-proof
+   primitive layer and its 12 mutation/positive/codec/extraction tests now exist,
+   but no Pedersen protocol driver, black-box simulator, or accepted proof does;
 5. composition of the reviewed isolated signed-private-message complaint rule
    under its CC-1 timing assumption, plus review and integration of the isolated
    [H-4 signed-reveal token candidate](./remediation/H4.md) and authenticated,

@@ -9,10 +9,13 @@
 #![forbid(unsafe_code)]
 
 pub mod broadcast;
+pub mod distributed;
+pub mod distributed_presign;
 pub mod error;
 pub mod evidence;
 pub mod intent;
 pub mod offline;
+pub mod pedersen;
 pub mod schedule;
 
 pub use error::{RemediationError, Result};

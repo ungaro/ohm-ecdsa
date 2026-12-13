@@ -26,7 +26,15 @@ advantage bound. Review of `894fca8` closed DD-2–DD-4 and confirmed DD-1's
 approach; review of `7cd4276` closed EE-1/EE-2 and reported no open finding
 against the proof draft. Its §6/G6 distribution and composition arguments are
 still not a written accepted proof or permission to implement the candidate in
-legacy paths without fresh review. `docs/remediation/H4.md` and
+legacy paths without fresh review. `remediation/src/pedersen.rs` implements only
+the isolated gate-2 fixed-CRS Pedersen VSS, `OpenPower`, and product-proof
+primitives with mutation/codec/extraction tests; no Pedersen protocol driver or
+C2/C5 upgrade is claimed. `remediation/src/distributed.rs` and
+`remediation/src/distributed_presign.rs` add strict per-node message-driven
+scheduled DKG→presign→certified-sign state machines (own key/RNG/inbox/stage, no
+all-party secret driver). `node/src/party/scheduled.rs` drives them over real TCP
+using signed P2P envelopes, not the legacy echo acceptor; durable distributed
+state is still absent. `docs/remediation/H4.md` and
 `remediation/src/evidence.rs` add H-4 candidates with no detached commitment:
 a core-envelope token and a scheduled token using the driver's actual reveal
 `Chain` plus signed `PrivateMessage`, bound by config/sid/phase/round/
@@ -214,8 +222,8 @@ reference profile with `-p ohm-ecdsa-remediation`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
-- `cargo test -p ohm-ecdsa-remediation` — 35 isolated C-1/H-1/H-2/H-4 reference
-  tests (34 integration + one internal completion mutation):
+- `cargo test -p ohm-ecdsa-remediation` — 59 isolated remediation reference
+  tests (34 integration + 25 internal unit tests):
   executing scheduled DKG→presign→certified-sign full arc, cross-message C-1
   attacks at 2-of-3/3-of-5/4-of-7, backup-before-id restore, certificate
   mutations and wrong-field pool-poisoning control, coordinator-burn guard,
@@ -235,10 +243,26 @@ reference profile with `-p ohm-ecdsa-remediation`.
   mutations; scheduled-driver H-4 evidence for both DKG shares and triple re-shares,
   signed cross-slot/phase/sender mutations, malformed-payload positive controls,
   and canonical token truncation/trailing rejection; wrong-node/key/session/tampered/
-  duplicate completion capabilities, and fixed-schedule/admission mutations. See
-  `remediation/README.md` for the non-mesh/persistence model and remaining
+  duplicate completion capabilities, and fixed-schedule/admission mutations. The
+  12 Pedersen unit tests cover the fixed non-identity CRS, VSS linear operations
+  and pair openings, key/nonce `OpenPower` interpolation, local-product proofs and
+  Beaver degree reduction, every proof-field mutation, bad senders/degrees/bases/
+  contexts, two-transcript witness extraction, signing-pair linearity, and bounded
+  canonical codec roundtrips/malformed input. Six distributed-DKG unit tests cover
+  independent 2-of-3/3-of-5 nodes reconstructing one key, public defense and false
+  complaints, H-2/H-4 evidence, one-shot/identity admission, and node/round-bound
+  decisions. Six distributed-presign unit tests cover the independent 2-of-3
+  DKG→presign→certified-sign arc, 3-of-5 presign, triple defense/false complaints,
+  high-degree/empty deals without live records, H-2/H-4 triple evidence, and node/
+  round-bound decisions. See `remediation/README.md` for the non-mesh/persistence model and remaining
   mutation-coverage boundaries.
-- `cargo test -p ohm-ecdsa-node` — 110 tests: 3 M1 tests in
+- `cargo test -p ohm-ecdsa-node` — 114 tests: 4 scheduled-remediation TCP tests
+  (one unit test proving future-round chains are buffered and stale chains dropped,
+  plus 3 integration tests) in
+  `node/tests/scheduled_mesh.rs` (real loopback DKG→34-round presign→certified-sign
+  with low-s verification at every node, the H-2/H-4 bad-original/correct-defense
+  attack producing the same offline-verifying evidence at every node, and the
+  bounded payload family), plus 3 M1 tests in
   `node/tests/mesh_keygen.rs` (3 nodes on localhost ephemeral ports:
   keygen over `MeshTransport` reconstructs the joint key, a cheating
   dealer is blamed with a verifying `BlameToken`, forged/unknown-sender/
@@ -499,8 +523,11 @@ transport companion in `node/` (same layering convention under
 pool manager, `setup/` committee ceremonies, `store/` durability + key
 protection); and the isolated remediation crate (`remediation/src/`:
 `intent.rs` certified signing and capabilities, `broadcast.rs`/`schedule.rs`
-slot primitives, `offline.rs` executing reference DKG/presign, and `evidence.rs`
-the isolated signed-reveal H-4 token). Each
+slot primitives, `offline.rs` executing reference DKG/presign, `pedersen.rs`
+isolated C-3/H-3 VSS/`OpenPower`/product-proof primitives, `distributed.rs`
+strict per-node scheduled DKG, `distributed_presign.rs` independent 34-round
+presign/certified-sign nodes, and `evidence.rs` the isolated signed-reveal H-4 token).
+The node crate's `party/scheduled.rs` supplies their real-TCP transport adapter. Each
 crate's `lib.rs` declares its layer
 modules and re-exports each building-block module FLAT
 (`pub use primitives::{dleq, open, shamir, vss};`,

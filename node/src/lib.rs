@@ -99,6 +99,16 @@
 //!   (`presign_ki_pooled` / `sign_ki_pooled`); the M3b durable store
 //!   stays per-key. `node --ki` / `spawn-demo --ki` run the arc.
 //!
+//! Scheduled remediation ([`scheduled`], isolated from the legacy drivers):
+//!
+//! * [`ScheduledMesh`] drives the remediation crate's strict per-node DKG,
+//!   34-round presign, and certified-sign state machines over real TCP;
+//! * every frame is a signed P2P [`ScheduledPayload`] envelope, so the legacy
+//!   echo acceptor is not invoked; outer envelope/slot consistency is checked
+//!   before chains or private inputs enter the protocol state machines;
+//! * the mesh supplies reconnection and an in-memory send journal, not an
+//!   fsynced distributed-state journal or production crash recovery.
+//!
 //! H2 (network resilience — [`mesh`], [`party`]):
 //!
 //! * reconnection with capped exponential backoff + jitter after the
@@ -238,7 +248,7 @@ pub mod store;
 // (`ohm_ecdsa_node::mesh`, `ohm_ecdsa_node::party::NodePayload`, …) is
 // unchanged — internal `crate::…` references resolve through these too.
 pub use net::{mesh, tls, transport, wire};
-pub use party::{metrics, pool};
+pub use party::{metrics, pool, scheduled};
 pub use setup::{ceremony, seed};
 pub use store::{locked, persist, seal};
 
@@ -247,6 +257,7 @@ pub use metrics::MetricsReporter;
 pub use party::{Cheat, NodePayload, PartyNode};
 pub use persist::{Archive, AuditReport, BlameEvidence, DiskPresigStore, PersistError};
 pub use pool::{PoolConfig, PoolCounters, PoolManager, PoolStats};
+pub use scheduled::{ScheduledMesh, ScheduledPayload};
 pub use tls::CommitteeTls;
 pub use transport::{MeshTransport, DEFAULT_ROUND_TIMEOUT};
 pub use wire::{Received, WireMessage};

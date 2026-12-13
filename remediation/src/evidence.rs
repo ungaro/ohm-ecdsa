@@ -13,7 +13,8 @@ use ohm_ecdsa::{PartyId, Phase};
 use crate::broadcast::{Chain, SlotId, MAX_PAYLOAD_BYTES};
 use crate::intent::compute_committee_root;
 use crate::offline::{
-    decode_payload, decode_private_message_bytes, encode_private_message, OfflinePayload,
+    decode_payload, decode_private_message_bytes, decode_private_message_prefix,
+    encode_private_message, OfflinePayload,
 };
 use crate::schedule::{
     phase_from_byte, phase_to_byte, PrivateMessage, SessionConfig, MAX_SLOT_COUNT,
@@ -312,6 +313,32 @@ fn encode_chain(chain: &Chain, out: &mut Vec<u8>) {
     for (signer, signature) in chain.signers.iter().zip(&chain.signatures) {
         out.extend_from_slice(&(*signer as u64).to_be_bytes());
         signature.encode(out);
+    }
+}
+
+impl Encode for Chain {
+    fn encode(&self, out: &mut Vec<u8>) {
+        encode_chain(self, out);
+    }
+}
+
+impl Decode for Chain {
+    fn decode(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut cursor = EvidenceCursor::new(bytes);
+        let chain = decode_chain(&mut cursor)?;
+        Some((chain, cursor.position))
+    }
+}
+
+impl Encode for PrivateMessage {
+    fn encode(&self, out: &mut Vec<u8>) {
+        encode_private_message(self, out);
+    }
+}
+
+impl Decode for PrivateMessage {
+    fn decode(bytes: &[u8]) -> Option<(Self, usize)> {
+        decode_private_message_prefix(bytes)
     }
 }
 

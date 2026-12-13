@@ -9,6 +9,7 @@ rust-version = "1.75"
 
 [dependencies]
 ohm-ecdsa = { path = ".." }
+ohm-ecdsa-remediation = { path = "../remediation" }
 k256 = { version = "0.13", features = ["ecdsa", "sha256"] }
 rand = "0.8"
 # M3c (SPEC §13.1): optional mTLS on the mesh. rustls with the ring

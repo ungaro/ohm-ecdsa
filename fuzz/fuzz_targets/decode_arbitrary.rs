@@ -6,7 +6,14 @@ use libfuzzer_sys::fuzz_target;
 use ohm_ecdsa::dkg::{DkgBcast1, DkgBcast2, DkgP2P};
 use ohm_ecdsa::transport::{Decode, DkgMessage, Encode, Envelope, SignedEnvelope};
 use ohm_ecdsa::vss::FeldmanCommitment;
+use ohm_ecdsa_remediation::broadcast::Chain;
 use ohm_ecdsa_remediation::evidence::{DealtShareBlameToken, ScheduledDealtShareBlameToken};
+use ohm_ecdsa_remediation::intent::{CertifiedShare, SignedAck, SignedIntent};
+use ohm_ecdsa_remediation::pedersen::{
+    PedersenCommitment, PedersenShare, PowerShare, ProductProof,
+};
+use ohm_ecdsa_remediation::schedule::PrivateMessage;
+use ohm_ecdsa_node::{ScheduledPayload, WireMessage};
 
 // Every Decode impl fed with the input AND every prefix of it (split
 // points at every byte offset): no panic, no out-of-bounds read, and a
@@ -49,4 +56,17 @@ fuzz_target!(|data: &[u8]| {
     check::<SignedEnvelope<DkgMessage>>(data);
     check::<DealtShareBlameToken>(data);
     check::<ScheduledDealtShareBlameToken>(data);
+    check::<PedersenShare>(data);
+    check::<PedersenCommitment>(data);
+    check::<PowerShare>(data);
+    check::<ProductProof>(data);
+    check::<Chain>(data);
+    check::<PrivateMessage>(data);
+    check::<SignedIntent>(data);
+    check::<SignedAck>(data);
+    check::<CertifiedShare>(data);
+    check::<ScheduledPayload>(data);
+    check::<Envelope<ScheduledPayload>>(data);
+    check::<SignedEnvelope<ScheduledPayload>>(data);
+    check::<WireMessage<ScheduledPayload>>(data);
 });

@@ -1,8 +1,8 @@
 # Normative Remediation State Machines — Draft for Review
 
 **Status:** revision-8 design companion; an isolated reference implementation
-exists in `remediation/`, with no mesh integration, production store, or global
-security theorem. This document makes the transitions in
+exists in `remediation/`, with real-TCP integration in `node/src/party/scheduled.rs`,
+but no production store or global security theorem. This document makes the transitions in
 [`C1-H1.md`](./C1-H1.md) explicit. Revision 8 adds signed-private-message
 complaint evidence to the isolated driver. It does not lift the repository's
 UNSOUND status, change the framing-faulty legacy paths, or repair C2/C5, legacy
@@ -297,8 +297,11 @@ The isolated `remediation/src/offline.rs` reference driver executes this schedul
 for DKG and one-record base presign: four DKG rounds and 34 presign rounds,
 including both triple factories and all P1–P4 openings. It uses actual per-
 receiver broadcast slots and signed private slots, then issues opaque completion
-capabilities. This is in-process reference evidence, not mesh integration or a
-production runtime; the legacy node remains unchanged.
+capabilities. This is in-process reference evidence, not a production runtime.
+`remediation/src/distributed.rs` and `distributed_presign.rs` additionally execute
+strict per-node state machines, and `node/src/party/scheduled.rs` drives them over
+real TCP using signed P2P envelopes rather than the legacy echo acceptor. There is
+no fsynced distributed-state journal, and the legacy node remains unchanged.
 
 A successful presign completion is the only event permitted to execute:
 

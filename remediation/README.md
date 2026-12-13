@@ -70,6 +70,46 @@ broken pre-review flows.
   a production network. Its internal payload codec is bounded and canonical, but
   is not a deployed wire interface.
 
+### Strict per-node distributed DKG (`src/distributed.rs`)
+
+- Each `DistributedDkgNode` owns only its own transport key, RNG, DKG instance,
+  private inbox, dealt shares, broadcast slots, and stage. No orchestration API
+  receives all parties' keys/RNGs or computes another party's messages.
+- Four one-shot scheduled stages execute commit → reveal/private → complaint →
+  defense. Nodes exchange only signed `Chain` and `PrivateMessage` values; local
+  decisions are bound to the deciding node and exact round, and an honest node
+  signs at most one initial value per slot.
+- Complaint adjudication uses only accepted broadcast evidence. Genuine bad
+  signed shares emit the scheduled H-4 token; correct defenses cannot reframe
+  the dealer, while missing inputs and false complaints complete without
+  accuser blame. The joint identity key is rejected with no same-session retry.
+- Private-message payloads and accepted private-slot bytes erase on drop, as do
+  node-held dealt scalar maps. Six tests cover 2-of-3/3-of-5 key agreement,
+  missing/false complaints, H-2/H-4 evidence, one-shot stages, identity checks,
+  and cross-node/round decision substitution.
+- The in-memory harness and `node/src/party/scheduled.rs` both drive this API.
+  The node crate supplies real TCP and in-memory reconnection, not durable state.
+
+### Strict per-node distributed presign and signing (`src/distributed_presign.rs`)
+
+- Each `DistributedPresignNode` executes the exact 34-round schedule using only its
+  own key share, RNG, transport key, private inbox, and active VSS/triple state:
+  two Beaver factories, `u/a` dealings, P2/P4 openings, nonce-point checks, and
+  local record completion.
+- Initial payloads remain inside the preparing node until signed. Decisions are
+  bound to node and round. The delivery layer sees signed chains/private messages,
+  never a raw presignature or another party's secret state.
+- A successful round 34 constructs the opaque `PresignCompletion` locally and
+  immediately consumes it through the same node's `CertifiedNode`. The existing
+  signed-intent → acknowledgement-certificate → permit-release → signed-share
+  path then produces and verifies the online signature at every node.
+- Six tests cover the independent 2-of-3 DKG→presign→certified-sign arc, a 3-of-5
+  full presign schedule, missing triple inputs and false complaints, high-degree
+  and empty deals with no live provenance, H-2/H-4 triple evidence, and cross-node/
+  round decision substitution.
+- This remains a message-driven reference with in-memory and real-TCP harnesses,
+  not a durable journal, measured-preparation deployment, or Pedersen protocol.
+
 ### Scheduled offline primitives (`src/broadcast.rs`, `src/schedule.rs`)
 
 - `SessionConfigV5` binds session kind, `X`, epoch, exact id/range, committee,
@@ -102,10 +142,29 @@ broken pre-review flows.
   That premise clarification is unreviewed. The legacy auditor is unchanged; the
   scheduled form is integrated only into this in-process driver.
 
+### Isolated Pedersen primitives (`src/pedersen.rs`)
+
+- Fixed secp256k1 Pedersen CRS using k256's RFC-9380 hash-to-curve implementation;
+  callers cannot supply `h` or its discrete logarithm, and every challenge binds
+  the CRS digest and caller-supplied session/sharing context.
+- Value/blind polynomial sharings, pair verification, homomorphic linear
+  operations, exact-degree checked opening, and exponent interpolation for
+  `OpenPower(Q)`. Secret pairs and polynomials have no `Debug` output; pairs erase
+  both scalars on drop.
+- Response-based Fiat–Shamir `OpenPower` and Pedersen product proofs matching
+  `docs/remediation/C3-H3.md` §2.2–§2.3, including local-product certification
+  and Lagrange degree reduction to a multiplicative Beaver triple.
+- Canonical bounded codecs for pairs, commitments, power shares, and product
+  proofs. Mutation tests cover every announcement/response, wrong bases,
+  contexts, parties, degrees, duplicate senders, malformed/non-canonical input,
+  and two-transcript witness extraction.
+- These are gate-2 primitives only. There is no Pedersen DKG/presign driver,
+  black-box simulator harness, accepted C2/C5 proof, or legacy integration.
+
 ## Negative and mutation evidence
 
-The remediation suite currently has 35 tests (34 integration tests plus one
-internal completion-capability mutation test) covering:
+The remediation suite currently has 59 tests (34 integration tests plus 25
+internal unit tests) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
   signature and single-use permit enforcement;
@@ -141,18 +200,26 @@ internal completion-capability mutation test) covering:
   certified signature (AA-3);
 - wrong-node, wrong-key, unadmitted-session, tampered-record, and duplicate
   completion capabilities, plus fixed-schedule/id-range/key/epoch/start-time
-  admission mutations.
+  admission mutations;
+- strict independent-node scheduled DKG at 2-of-3 and 3-of-5, public defense
+  recovery, false complaints with present/withheld evidence, the H-2 correct-defense
+  framing attack with valid H-4 evidence, one-shot stages, and cross-node/round
+  decision substitution;
+- independent-node 34-round presign and certified signing at 2-of-3, full 3-of-5
+  presign, triple-input defense recovery, high-degree/empty-deal aborts with no
+  live records, triple H-2/H-4 evidence, and decision substitution.
 
 These tests exercise the reference implementation; they do not prove the design
 or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
 
 ## Deliberate implementation boundaries
 
-- **The legacy node remains unrepaired.** The new driver executes only inside the
-  isolated remediation crate. Legacy core/node signing and echo-broadcast paths
-  are unchanged and prohibited by the security freeze.
-- **Not mesh-integrated.** There is no peer transport, reconnection, or process-
-  separation integration here. The in-process codec is not a network deployment.
+- **The legacy node remains unrepaired.** Protocol logic lives in this isolated
+  crate; `node/src/party/scheduled.rs` is a separate real-TCP adapter. Legacy core/
+  node signing and echo-broadcast paths are unchanged and prohibited by the freeze.
+- **TCP is loopback reference evidence.** The adapter uses signed P2P envelopes,
+  reconnection, and the mesh's in-memory send journal, not separate production
+  processes, an fsynced distributed-state journal, or a deployment CLI.
 - **Reference durability only.** The permit and pre-send marker enforce process
   ordering, but there is no fsynced journal; crash persistence is not claimed.
 - **Preparation bounds are configured, not measured.** A deployment must measure
@@ -176,7 +243,8 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   proof object. Review of `4ecd74d` confirmed its game order, distributions, and
   query accounting subject to DD-1–DD-4. Review of `7cd4276` closed EE-1/EE-2 and
   reported no open finding against the draft; §6/G6 remain arguments rather than
-  a complete proof. No Pedersen protocol code is implemented here.
+  a complete proof. Gate-2 Pedersen primitives are implemented as described above;
+  no Pedersen DKG/presign driver, simulator harness, or legacy integration exists.
 
 ## Run
 

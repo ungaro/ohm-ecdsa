@@ -11,17 +11,21 @@ use sha2::{Digest as Sha2Digest, Sha256};
 use ohm_ecdsa::presign::Presignature;
 use ohm_ecdsa::shamir::interpolate_at_zero;
 use ohm_ecdsa::sign;
+use ohm_ecdsa::transport::{Decode, Encode};
 use ohm_ecdsa::vss::FeldmanCommitment;
 use ohm_ecdsa::{scalar_from_digest, Params, PartyId};
 
 use crate::offline::PresignCompletion;
-use crate::schedule::{IdRange, SessionConfig, SessionKind};
+use crate::schedule::{IdRange, SessionConfig, SessionKind, MAX_ID_RANGE};
 use crate::{RemediationError, Result};
 
 pub type KeyId = [u8; 33];
 pub type Digest = [u8; 32];
 
 const MAX_MESSAGE_BYTES: usize = 1 << 20;
+const SIGN_INTENT_DOMAIN: &[u8] = b"OHM-ECDSA/sign-intent-payload/v3";
+const SIGN_ACK_DOMAIN: &[u8] = b"OHM-ECDSA/sign-intent-ack/v3";
+const CERTIFIED_SHARE_WIRE_DOMAIN: &[u8] = b"OHM-ECDSA/certified-sign-share-wire/v3";
 
 pub fn key_id(x: &AffinePoint) -> KeyId {
     x.to_encoded_point(true)
@@ -119,7 +123,7 @@ impl SignIntent {
     }
 
     fn encode(&self) -> Vec<u8> {
-        let mut out = b"OHM-ECDSA/sign-intent-payload/v3".to_vec();
+        let mut out = SIGN_INTENT_DOMAIN.to_vec();
         out.extend_from_slice(&self.protocol_version.to_be_bytes());
         out.extend_from_slice(&self.x);
         out.extend_from_slice(&self.epoch.to_be_bytes());
@@ -224,7 +228,7 @@ impl IntentAck {
     }
 
     fn encode(&self) -> Vec<u8> {
-        let mut out = b"OHM-ECDSA/sign-intent-ack/v3".to_vec();
+        let mut out = SIGN_ACK_DOMAIN.to_vec();
         out.extend_from_slice(&self.x);
         out.extend_from_slice(&self.id.to_be_bytes());
         out.extend_from_slice(&self.intent_sid);
@@ -902,6 +906,153 @@ impl CertifiedShare {
             )
             .is_ok()
         })
+    }
+}
+
+impl Encode for SignedIntent {
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.intent.encode());
+        self.signature.encode(out);
+    }
+}
+
+impl Decode for SignedIntent {
+    fn decode(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut cursor = IntentCursor::new(bytes);
+        if cursor.take(SIGN_INTENT_DOMAIN.len())? != SIGN_INTENT_DOMAIN {
+            return None;
+        }
+        let protocol_version = cursor.u16()?;
+        let x = cursor.take(33)?.try_into().ok()?;
+        let epoch = cursor.u64()?;
+        let committee_root = cursor.take(32)?.try_into().ok()?;
+        let id = cursor.u64()?;
+        let presign_sid = cursor.take(32)?.try_into().ok()?;
+        let message_len = usize::try_from(cursor.u64()?).ok()?;
+        if message_len > MAX_MESSAGE_BYTES {
+            return None;
+        }
+        let message = cursor.take(message_len)?.to_vec();
+        let signer_count = cursor.u64()?;
+        if signer_count > MAX_ID_RANGE
+            || signer_count > (cursor.bytes.len() - cursor.position) as u64 / 8
+        {
+            return None;
+        }
+        let mut eligible_signers = Vec::new();
+        for _ in 0..signer_count {
+            eligible_signers.push(usize::try_from(cursor.u64()?).ok()?);
+        }
+        let presig_digest = cursor.take(32)?.try_into().ok()?;
+        let signature = cursor.value::<Signature>()?;
+        Some((
+            Self {
+                intent: SignIntent {
+                    protocol_version,
+                    x,
+                    epoch,
+                    committee_root,
+                    id,
+                    presign_sid,
+                    message,
+                    eligible_signers,
+                    presig_digest,
+                },
+                signature,
+            },
+            cursor.position,
+        ))
+    }
+}
+
+impl Encode for SignedAck {
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.ack.encode());
+        self.signature.encode(out);
+    }
+}
+
+impl Decode for SignedAck {
+    fn decode(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut cursor = IntentCursor::new(bytes);
+        if cursor.take(SIGN_ACK_DOMAIN.len())? != SIGN_ACK_DOMAIN {
+            return None;
+        }
+        let ack = IntentAck {
+            x: cursor.take(33)?.try_into().ok()?,
+            id: cursor.u64()?,
+            intent_sid: cursor.take(32)?.try_into().ok()?,
+            intent_digest: cursor.take(32)?.try_into().ok()?,
+            signer: usize::try_from(cursor.u64()?).ok()?,
+        };
+        let signature = cursor.value::<Signature>()?;
+        Some((Self { ack, signature }, cursor.position))
+    }
+}
+
+impl Encode for CertifiedShare {
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(CERTIFIED_SHARE_WIRE_DOMAIN);
+        out.extend_from_slice(&self.id.to_be_bytes());
+        out.extend_from_slice(&self.intent_digest);
+        out.extend_from_slice(&(self.share.from as u64).to_be_bytes());
+        self.share.s.encode(out);
+        self.signature.encode(out);
+    }
+}
+
+impl Decode for CertifiedShare {
+    fn decode(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut cursor = IntentCursor::new(bytes);
+        if cursor.take(CERTIFIED_SHARE_WIRE_DOMAIN.len())? != CERTIFIED_SHARE_WIRE_DOMAIN {
+            return None;
+        }
+        let id = cursor.u64()?;
+        let intent_digest = cursor.take(32)?.try_into().ok()?;
+        let from = usize::try_from(cursor.u64()?).ok()?;
+        let s = cursor.value::<Scalar>()?;
+        let signature = cursor.value::<Signature>()?;
+        Some((
+            Self {
+                id,
+                intent_digest,
+                share: sign::SignShare { from, s },
+                signature,
+            },
+            cursor.position,
+        ))
+    }
+}
+
+struct IntentCursor<'a> {
+    bytes: &'a [u8],
+    position: usize,
+}
+
+impl<'a> IntentCursor<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, position: 0 }
+    }
+
+    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+        let end = self.position.checked_add(count)?;
+        let value = self.bytes.get(self.position..end)?;
+        self.position = end;
+        Some(value)
+    }
+
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_be_bytes(self.take(2)?.try_into().ok()?))
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_be_bytes(self.take(8)?.try_into().ok()?))
+    }
+
+    fn value<T: Decode>(&mut self) -> Option<T> {
+        let (value, used) = T::decode(self.bytes.get(self.position..)?)?;
+        self.position = self.position.checked_add(used)?;
+        Some(value)
     }
 }
 

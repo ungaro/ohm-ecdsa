@@ -26,7 +26,7 @@ Conventions:
   possible code test are collected in §13.
 - Test counts: core `cargo test -p ohm-ecdsa` = 31 unit + 49 e2e +
   20 blame-matrix + 12 proptest + 6 vectors + 5 example smoke tests; node
-  `cargo test -p ohm-ecdsa-node` = 110 (see `AGENTS.md` for the per-file
+  `cargo test -p ohm-ecdsa-node` = 114 (see `AGENTS.md` for the per-file
   breakdown).
 
 ## 1. Identifiable abort — the F1–F8 blame matrix (SPEC §10.1, §11.2 C3)

@@ -327,4 +327,14 @@ impl DolevStrongSlot {
     pub fn retained_count(&self) -> usize {
         self.retained.len()
     }
+
+    /// The unique retained chain when this slot outputs a value. Evidence must
+    /// use this accepted chain, not merely the first candidate seen at a sender.
+    pub fn accepted_chain(&self) -> Option<&Chain> {
+        if self.retained.len() == 1 {
+            self.retained.first()
+        } else {
+            None
+        }
+    }
 }

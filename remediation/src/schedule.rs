@@ -3,6 +3,7 @@
 use k256::ecdsa::signature::{Signer, Verifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
+use zeroize::Zeroize;
 
 use ohm_ecdsa::{Params, PartyId, Phase};
 
@@ -375,6 +376,12 @@ impl PrivateMessage {
     }
 }
 
+impl Drop for PrivateMessage {
+    fn drop(&mut self) {
+        self.payload.zeroize();
+    }
+}
+
 /// Outcome of a private-input slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PrivateOutcome {
@@ -393,6 +400,12 @@ pub struct PrivateSlot {
     origin: u64,
     deadline: u64,
     accepted: Option<Vec<u8>>,
+}
+
+impl Drop for PrivateSlot {
+    fn drop(&mut self) {
+        self.accepted.zeroize();
+    }
 }
 
 impl PrivateSlot {

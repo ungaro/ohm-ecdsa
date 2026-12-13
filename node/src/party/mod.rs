@@ -7,5 +7,6 @@ pub mod metrics;
 #[allow(clippy::module_inception)]
 pub mod party;
 pub mod pool;
+pub mod scheduled;
 
 pub use self::party::{Cheat, NodePayload, PartyNode};

@@ -262,8 +262,8 @@ pub fn run_presign_with_faults(
 
 #[derive(Clone, Debug)]
 pub(crate) struct Complaint {
-    dealer: PartyId,
-    evidence: Option<PrivateMessage>,
+    pub(crate) dealer: PartyId,
+    pub(crate) evidence: Option<PrivateMessage>,
 }
 
 type ShareAdoptions = Vec<(PartyId, PartyId, Scalar)>;
@@ -1592,13 +1592,13 @@ pub(crate) enum OfflinePayload {
 #[derive(Clone, Debug)]
 pub(crate) struct TripleDeal {
     pub(crate) com: FeldmanCommitment,
-    x1: ProjectivePoint,
-    x2: ProjectivePoint,
-    proof: dleq::DleqProof,
+    pub(crate) x1: ProjectivePoint,
+    pub(crate) x2: ProjectivePoint,
+    pub(crate) proof: dleq::DleqProof,
 }
 
 impl OfflinePayload {
-    fn encode(&self) -> Vec<u8> {
+    pub(crate) fn encode(&self) -> Vec<u8> {
         let mut out = b"OHM-ECDSA/remediation-offline/v1".to_vec();
         match self {
             Self::Dkg(message) => {
@@ -1693,6 +1693,12 @@ pub(crate) fn decode_private_message_bytes(bytes: &[u8]) -> Option<PrivateMessag
     let mut cursor = Cursor::new(bytes);
     let message = decode_private_message(&mut cursor)?;
     cursor.empty().then_some(message)
+}
+
+pub(crate) fn decode_private_message_prefix(bytes: &[u8]) -> Option<(PrivateMessage, usize)> {
+    let mut cursor = Cursor::new(bytes);
+    let message = decode_private_message(&mut cursor)?;
+    Some((message, cursor.position))
 }
 
 pub(crate) fn decode_payload(bytes: &[u8]) -> Option<OfflinePayload> {

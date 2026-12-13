@@ -17,7 +17,23 @@ echo-broadcast TCP network (optional mTLS). The core crate
 crate implements; this crate owns everything that touches sockets, files,
 and OS processes.
 
-## What it does
+## Scheduled remediation transport (new, isolated)
+
+`src/party/scheduled.rs` exposes `ScheduledMesh`, a library-only adapter for the
+isolated revision-8 state machines in `ohm-ecdsa-remediation`. It runs the strict
+per-node DKG → 34-round presign → certified-sign arc over real TCP. Every message
+is a signed P2P envelope; Dolev–Strong relay chains and signed private inputs are
+checked against that envelope, and the legacy echo acceptor is not invoked.
+`ScheduledPayload` has bounded canonical codecs for chains, private messages,
+coordinator intents, acknowledgements, and certified signing shares.
+
+This path uses the mesh's reconnection and in-memory send journal, but has no
+fsynced protocol-state journal, no durable distributed-state recovery, and no CLI
+or deployment claim. It does not modify or repair the legacy `PartyNode` drivers
+below. `node/tests/scheduled_mesh.rs` runs the full arc on loopback and reproduces
+H-2/H-4 evidence independently at every node.
+
+## Legacy drivers (historical, unrepaired)
 
 - **Per-party processes with strict key separation.** Each `PartyNode`
   holds only its own transport key and its own key share. The full arc —
@@ -236,8 +252,8 @@ offending message + public commitments). Store rollback is *detected*
 `0600`; records at rest are AEAD-encrypted under a per-node storage key
 (env/file/KMS-command resolution); key material is `mlock`-pinned where
 the OS allows (fail-open with a loud warning otherwise); the core erases
-secrets with `zeroize` (compiler-fenced). The node crate has 110 tests; the
-full workspace has 233, including process-level tests that spawn real child
+secrets with `zeroize` (compiler-fenced). The node crate has 114 tests; the
+full workspace has 296, including process-level tests that spawn real child
 processes.
 
 **What this crate is NOT (yet).**
@@ -301,7 +317,7 @@ cargo test --workspace        # everything: core + node
 cargo test -p ohm-ecdsa-node  # node only
 ```
 
-233 tests workspace-wide (123 core + 110 node): unit, thread-level integration
+296 tests workspace-wide (123 core + 114 node + 59 remediation): unit, thread-level integration
 (strict per-node key separation), and process-level suites that spawn real
 child processes —
 honest arcs, cheater identification in every phase, robust and restart
@@ -320,7 +336,8 @@ on loaded machines, expect the slow end of a few minutes.
 | `src/net/mesh.rs` | TCP full mesh, connection lifecycle, rate/DoS guards |
 | `src/net/transport.rs` | echo-broadcast acceptor + `Transport` impl |
 | `src/net/tls.rs` | optional mTLS with committee-pinned certs |
-| `src/party/party.rs` | per-node drivers (keygen, triples, presign, sign, KI, robust, restart) |
+| `src/party/party.rs` | legacy per-node drivers (keygen, triples, presign, sign, KI, robust, restart) |
+| `src/party/scheduled.rs` | isolated scheduled-remediation TCP adapter (DKG, presign, certified sign) |
 | `src/party/pool.rs` | presignature pool manager (target level, TTL) |
 | `src/party/metrics.rs` | pull-based metrics snapshots |
 | `src/setup/ceremony.rs` | distributed ceremony (`init`/`assemble`) |

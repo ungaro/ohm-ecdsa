@@ -26,8 +26,11 @@ rustup toolchain install nightly    # one-time
 * `decode_arbitrary` — every core `Decode` impl plus the remediation
   `DealtShareBlameToken` (`Scalar`, `ProjectivePoint`, `Signature`,
   `FeldmanCommitment`, `DkgBcast1/2`, `DkgP2P`, `DkgMessage`,
-  `Envelope<DkgMessage>`, `SignedEnvelope<DkgMessage>`, and both core-envelope and
-  scheduled-driver H-4 tokens) fed with the
+  `Envelope<DkgMessage>`, `SignedEnvelope<DkgMessage>`, both core-envelope and
+  scheduled-driver H-4 tokens, Pedersen share/commitment/`PowerShare`/
+  `ProductProof` decoders, and scheduled `Chain`/`PrivateMessage`/signed-intent/
+  acknowledgement/certified-share decoders, plus `ScheduledPayload` and its
+  `Envelope`/`SignedEnvelope`/`WireMessage` outer mesh encodings) fed with the
   input AND every prefix of it (split points at every byte offset).
 
 Seed corpora live in `fuzz/corpus/<target>/`: valid encodings of every
@@ -64,7 +67,13 @@ Last run (2026-07-30): all three targets, 180 s each plus a 60 s probe
 (`decode_dkg_message` alone: ~779k execs/61 s), corpus as committed. The H-4
 `DealtShareBlameToken` and `ScheduledDealtShareBlameToken` were added to
 `decode_arbitrary` on 2026-12-03 and compile-checked with nightly; that archived
-run did **not** cover either token.
+run did **not** cover either token. The Pedersen share/commitment/`PowerShare`/
+`ProductProof` decoders were added on 2026-12-13 and compile-checked with stable
+Rust; the archived run did **not** cover these decoders either. The scheduled
+`Chain`/`PrivateMessage`/signed-intent/acknowledgement/certified-share decoders
+were also added on 2026-12-13 and compile-checked, but are outside that archived run.
+The `ScheduledPayload` and outer mesh envelope encodings are likewise compile-checked
+but not covered by the archived run.
 
 * **Panics / OOB / roundtrip violations: none found.**
 * One issue found BY INSPECTION while preparing the harness and fixed:

@@ -498,6 +498,7 @@ dependencies = [
  "k256",
  "libc",
  "ohm-ecdsa",
+ "ohm-ecdsa-remediation",
  "rand",
  "rcgen",
  "rustls",
@@ -514,6 +515,7 @@ dependencies = [
  "rand",
  "sha2",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]
