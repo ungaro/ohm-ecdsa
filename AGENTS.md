@@ -223,12 +223,13 @@ reference profile with `-p ohm-ecdsa-remediation`.
   combination checks, exact-slot replay rejection, automatic early-buffer opening,
   overflow/foreign-committee admission controls, T-1 boundary and short-window
   mutation, nonuniform per-link and candidate-selective delivery, a 3-of-5
-  relay-of-relay schedule, accept/reject deadline controls, silent/full-length/
-  flood DS cases, private/complaint scheduling, and executing-driver silent/
-  equivocating/malformed broadcasts, triple degree/empty-vector rejection, signed
-  bad-share evidence with correct-defense framing controls, false complaints with
-  valid/withheld/wrong-slot/wrongly-signed evidence resolving without accuser blame,
-  and missing-share defense recovery with a valid signature; H-4 genuine-bad-share
+  relay-of-relay schedule, honest-receiver-only decision aggregation and built-in
+  relay-suppression non-vacuity controls, accept/reject deadline controls, silent/
+  full-length/flood DS cases, private/complaint scheduling, and executing-driver
+  silent/equivocating/malformed broadcasts, triple degree/empty-vector rejection,
+  signed bad-share evidence with correct-defense framing controls, false complaints
+  with valid/withheld/wrong-slot/wrongly-signed evidence resolving without accuser
+  blame, and missing-share defense recovery with a valid signature; H-4 genuine-
   evidence, original detached-commitment/cross-session forgeries, correctly signed
   binding mutations, envelope/payload shapes, registry failures, and token decoder
   mutations; scheduled-driver H-4 evidence for both DKG shares and triple re-shares,

@@ -122,8 +122,9 @@ internal completion-capability mutation test) covering:
 - the T-1 boundary at T = 3 and T = 4, plus the known-bad `W < σ+d` split;
 - nonuniform initial-chain, relay, and private-input delays throughout a full
   presign, candidate-selective equivocation paths in a 3-of-5 driver schedule
-  exercising relays of relays, and accept/reject controls at `deadline−1` and
-  `deadline` for both broadcast and private inputs;
+  exercising relays of relays, honest-receiver-only outcome aggregation, relay-
+  suppression controls that must expose disagreement, and accept/reject controls
+  at `deadline−1` and `deadline` for both broadcast and private inputs;
 - silent senders, full-length early chains, candidate floods, early private input,
   missing private input, fixed empty complaints/defenses, and sid separation;
 - executing-driver silent/equivocating/malformed broadcast failures, high-degree

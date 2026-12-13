@@ -52,6 +52,9 @@ pub enum ComplaintEvidenceFault {
 pub enum OfflineFault {
     /// The designated sender sends no initial chain in this broadcast round.
     SilentBroadcast { round: u32, sender: PartyId },
+    /// Retain accepted chains but discard every relay in one sender's slot.
+    /// This is a non-vacuity control for schedules that require relaying.
+    SuppressRelays { round: u32, sender: PartyId },
     /// The sender signs a second raw candidate in this broadcast round.
     EquivocateBroadcast {
         round: u32,
@@ -476,6 +479,39 @@ impl ScheduledDriver {
             .ok_or_else(|| RemediationError::Protocol("message arrival overflow".into()))
     }
 
+    fn corrupt_broadcast_sender(&self, round: u32, sender: PartyId) -> bool {
+        self.faults.iter().any(|fault| match fault {
+            OfflineFault::SilentBroadcast {
+                round: fault_round,
+                sender: fault_sender,
+            }
+            | OfflineFault::EquivocateBroadcast {
+                round: fault_round,
+                sender: fault_sender,
+                ..
+            }
+            | OfflineFault::MalformedBroadcast {
+                round: fault_round,
+                sender: fault_sender,
+                ..
+            } => *fault_round == round && *fault_sender == sender,
+            OfflineFault::BadTripleDegree {
+                round: fault_round,
+                dealer,
+            }
+            | OfflineFault::EmptyTripleDeal {
+                round: fault_round,
+                dealer,
+            } => *fault_round == round && *dealer == sender,
+            OfflineFault::FalseComplaint {
+                round: fault_round,
+                accuser,
+                ..
+            } => *fault_round == round && *accuser == sender,
+            _ => false,
+        })
+    }
+
     /// Execute all sender slots through the actual DS state machines, including
     /// relay delays, final deadlines, and per-receiver output collection.
     fn broadcast(
@@ -573,6 +609,15 @@ impl ScheduledDriver {
                     } if *fault_round == round && *fault_sender == sender
                 )
             });
+            let suppress_relays = self.faults.iter().any(|fault| {
+                matches!(
+                    fault,
+                    OfflineFault::SuppressRelays {
+                        round: fault_round,
+                        sender: fault_sender
+                    } if *fault_round == round && *fault_sender == sender
+                )
+            });
             let mut initial_chains = Vec::new();
             if !silent {
                 for payload in candidates.get(&sender).into_iter().flatten() {
@@ -606,6 +651,7 @@ impl ScheduledDriver {
                         &self.registry,
                         &self.transport_keys[receiver],
                     )?;
+                    let relays = if suppress_relays { Vec::new() } else { relays };
                     for relay in relays {
                         for target in 0..self.params.n {
                             let delay = self.broadcast_delay(
@@ -625,8 +671,19 @@ impl ScheduledDriver {
                 }
             }
 
+            let corrupt_sender = self.corrupt_broadcast_sender(round, sender);
             let mut agreed: Option<Vec<u8>> = None;
+            let mut saw_bottom = false;
+            let mut equivocation = false;
+            let mut decision_count = 0;
             for (receiver, slot) in slots.iter_mut().enumerate() {
+                // A corrupt designated sender's local slot is not an honest
+                // receiver. In particular, its two local candidates must not
+                // hide disagreement or evidence among the other receivers.
+                if corrupt_sender && receiver + 1 == sender {
+                    continue;
+                }
+                decision_count += 1;
                 let Some((outcome, _too_late_relays)) =
                     slot.decide(deadline, &self.transport_keys[receiver])?
                 else {
@@ -636,7 +693,8 @@ impl ScheduledDriver {
                 };
                 match outcome {
                     BroadcastOutcome::Value(bytes) => {
-                        if agreed.as_ref().is_some_and(|previous| *previous != bytes) {
+                        if saw_bottom || agreed.as_ref().is_some_and(|previous| *previous != bytes)
+                        {
                             return Err(RemediationError::Protocol(
                                 "honest broadcast outputs disagree".into(),
                             ));
@@ -644,20 +702,34 @@ impl ScheduledDriver {
                         agreed = Some(bytes);
                     }
                     BroadcastOutcome::Bottom => {
-                        if slot.retained_count() == 2 {
-                            return Err(self.abort(
-                                phase,
-                                sender,
-                                "two conflicting sender-signed broadcast candidates",
+                        if agreed.is_some() {
+                            return Err(RemediationError::Protocol(
+                                "honest broadcast outputs disagree".into(),
                             ));
                         }
-                        // Silence has a scheduled deadline but no transferable
-                        // proof of malice; do not blame a merely silent sender.
-                        return Err(RemediationError::Protocol(format!(
-                            "broadcast slot for silent sender {sender} returned bottom"
-                        )));
+                        saw_bottom = true;
+                        equivocation |= slot.retained_count() == 2;
                     }
                 }
+            }
+            if decision_count == 0 {
+                return Err(RemediationError::Protocol(
+                    "broadcast has no honest receiver slots".into(),
+                ));
+            }
+            if saw_bottom {
+                if equivocation {
+                    return Err(self.abort(
+                        phase,
+                        sender,
+                        "two conflicting sender-signed broadcast candidates",
+                    ));
+                }
+                // Silence has a scheduled deadline but no transferable proof of
+                // malice; do not blame a merely silent sender.
+                return Err(RemediationError::Protocol(format!(
+                    "broadcast slot for silent sender {sender} returned bottom"
+                )));
             }
             let bytes = agreed.expect("nonempty honest-majority committee");
             let accepted_chain = initial_chains

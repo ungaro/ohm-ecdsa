@@ -113,8 +113,8 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
 | `remediation/src/intent.rs` | Signed intents/acks, opaque driver completion, positive in-memory provenance, q-certificates, single-use signing permit, release/refresh/restart transitions, public-context share verification |
 | `remediation/src/broadcast.rs` | Scheduled Dolev–Strong chains, sender-local send, early buffering, two-candidate immediate relay, full-length no-relay rule, silent-sender `⊥` |
 | `remediation/src/schedule.rs` | Session binding, arithmetic origins/deadlines, preparation gaps, signed private slots, fixed complaint/defense schedule |
-| `remediation/src/offline.rs` | Executing in-process DKG/triples/presign driver, per-link and per-candidate delivery-delay injection, canonical payload codec, signed-private-message complaint evidence, public defense adjudication, driver-issued `PresignCompletion` |
-| `remediation/tests/remediation.rs` + `evidence.rs` + internal unit test | 35 full-arc, C-1 rollback, certificate, completion-capability, H-2/H-4 evidence/framing, offline-fault, nonuniform/candidate-selective delivery, 3-of-5 relay-chain, broadcast-boundary, and scheduling tests |
+| `remediation/src/offline.rs` | Executing in-process DKG/triples/presign driver, per-link/per-candidate delays and relay suppression, honest-receiver-only outcome aggregation, canonical payload codec, signed-private-message complaint evidence, public defense adjudication, driver-issued `PresignCompletion` |
+| `remediation/tests/remediation.rs` + `evidence.rs` + internal unit test | 35 full-arc, C-1 rollback, certificate, completion-capability, H-2/H-4 evidence/framing, offline-fault, nonuniform/candidate-selective delivery, 3-of-5 relay-chain, relay-suppression, broadcast-boundary, and scheduling tests |
 
 This is a reference implementation only. It has no mesh integration, production
 wire transport, fsynced store, measured `Δ_prep`, or production deployment claim.

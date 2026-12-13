@@ -195,8 +195,9 @@ test vectors; node 110: thread- and process-level suites covering the mesh,
 persistence, ceremony, resilience, robustness, TLS, and the pool manager;
 remediation 35: executing scheduled DKG→presign→certified-sign, C-1 rollback
 attacks, exact-slot/early-buffer/ack-pool regressions, nonuniform and candidate-
-selective delivery including a 3-of-5 relay-of-relay schedule, accept/reject
-boundary controls, completion-capability and admission mutations, signed-share
+selective delivery including a 3-of-5 relay-of-relay schedule, honest-receiver
+outcome aggregation and relay-suppression controls, accept/reject boundary
+controls, completion-capability and admission mutations, signed-share
 guards, offline-fault provenance, signed private-share complaint/framing
 controls, and H-4 bound-token forgery/codec mutations).
 The exhaustive test inventory is in [`AGENTS.md`](./AGENTS.md), and the

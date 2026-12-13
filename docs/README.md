@@ -180,6 +180,8 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-03-ee-h4-integration-changelog.md`](./reviews/2026-12-03-ee-h4-integration-changelog.md) — EE proof corrections and scheduled-driver H-4 evidence integration for external review.
 - [`reviews/2026-12-13-ff-review.md`](./reviews/2026-12-13-ff-review.md) — EE closure and conditional H-4 assessment, with FF-1–FF-3 premise/evidence-chain/delivery findings.
 - [`reviews/2026-12-13-ff-remediation-changelog.md`](./reviews/2026-12-13-ff-remediation-changelog.md) — FF-1–FF-3 responses, candidate-selective 3-of-5 schedules, matched deadline controls, and verification.
+- [`reviews/2026-12-13-gg-review.md`](./reviews/2026-12-13-gg-review.md) — GG-1 confirmed that the driver tests could pass without relaying.
+- [`reviews/2026-12-13-gg-remediation-changelog.md`](./reviews/2026-12-13-gg-remediation-changelog.md) — honest-receiver decision aggregation and built-in relay-suppression non-vacuity controls.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 8 asynchronous online-signing, scheduled offline-broadcast, and public complaint-evidence repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.

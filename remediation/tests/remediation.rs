@@ -655,7 +655,13 @@ fn nonuniform_delays_within_bounds_preserve_full_arc() {
                         sender,
                         relayer: None,
                         receiver,
-                        delay: (round as u64 + sender as u64 + receiver as u64) % 4,
+                        delay: if round == 1 && sender == 1 && receiver == 2 {
+                            // Party 2 can learn this honest value only through
+                            // party 3's relay; direct delivery is at the deadline.
+                            10
+                        } else {
+                            (round as u64 + sender as u64 + receiver as u64) % 4
+                        },
                     });
                 }
             }
@@ -690,6 +696,22 @@ fn nonuniform_delays_within_bounds_preserve_full_arc() {
     let digests = result.expect("all per-link delays are at most d");
     assert!(digests.windows(2).all(|pair| pair[0] == pair[1]));
     assert_live_record_signs(&mut nodes, &x, b"nonuniform scheduled delivery");
+
+    // Non-vacuity: suppressing every relay must strand party 2 and expose the
+    // value-versus-bottom disagreement instead of completing the arc.
+    let mut no_relay = faults.clone();
+    no_relay.push(OfflineFault::SuppressRelays {
+        round: 1,
+        sender: 1,
+    });
+    let (x, nodes, result) = presign_case(&no_relay, |_| {});
+    match result {
+        Err(RemediationError::Protocol(detail)) => {
+            assert_eq!(detail, "honest broadcast outputs disagree")
+        }
+        other => panic!("expected relay-required disagreement, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
 
     // The same asymmetric schedule must not split an equivocating sender's slot
     // into a value at one honest receiver and bottom at another.
@@ -761,6 +783,23 @@ fn candidate_selective_equivocation_exercises_3_of_5_relay_chains() {
             });
         }
     }
+
+    // With relays suppressed, parties 2 and 3 retain different single values.
+    // The driver must inspect those honest receivers and report disagreement;
+    // aborting from the corrupt sender's own two-value slot would hide this.
+    let mut no_relay = faults.clone();
+    no_relay.push(OfflineFault::SuppressRelays {
+        round: 1,
+        sender: 1,
+    });
+    let (x, nodes, result) = presign_case_for(5, 3, 130, &no_relay, |_| {});
+    match result {
+        Err(RemediationError::Protocol(detail)) => {
+            assert_eq!(detail, "honest broadcast outputs disagree")
+        }
+        other => panic!("expected selective-delivery disagreement, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
 
     let (x, nodes, result) = presign_case_for(5, 3, 130, &faults, |_| {});
     match result {
