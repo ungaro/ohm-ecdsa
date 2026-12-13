@@ -29,9 +29,12 @@ Per-claim proof status lives in `docs/PROOF_STATUS.md`.
   slots have fixed schedules and deadlines. The isolated revision-8 complaint
   rule broadcasts the dealer's signed private message as evidence and never
   blames an accuser merely because a public defense verifies; this candidate does
-  not repair the legacy paths. A separate unreviewed H-4 candidate binds tokens to
-  signed reveal/share evidence. Its scheduled form is integrated into the isolated
-  driver; neither form repairs the legacy auditor. A valid defense also publishes the
+  not repair the legacy paths. Separate H-4 candidates bind tokens to signed
+  reveal/share evidence. Review of `7cd4276` found no honest-dealer framing and
+  rated both conditionally sound subject to a one-reveal-per-slot premise now
+  stated in `remediation/H4.md`; that clarification is unreviewed. The scheduled
+  form is integrated into the isolated driver; neither form repairs the legacy
+  auditor. A valid defense also publishes the
   complainant's share: if an honest private input was delayed, this can give the
   adversary a `T`-th share and expose the joint secret (CC-1). Thus adopt-and-
   continue, as well as split-view privacy, is protected by the explicit offline

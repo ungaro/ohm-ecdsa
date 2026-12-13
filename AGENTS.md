@@ -23,15 +23,18 @@ conditionally sound as a plan with Z-1–Z-4 met at the design level.
 `docs/remediation/C3-H3-GAMES.md` contains the game sequence, straight-line
 EC-GGM extraction/query accounting, joint distribution arguments, and a candidate
 advantage bound. Review of `894fca8` closed DD-2–DD-4 and confirmed DD-1's
-approach; EE-1/EE-2 corrections add challenge-grinding and generic-model query
-accounting and await another line-by-line check. Neither
-document is an accepted proof or permission to implement the candidate in legacy
-paths without fresh review. `docs/remediation/H4.md` and
-`remediation/src/evidence.rs` add unreviewed H-4 candidates with no detached
-commitment: a core-envelope token and a scheduled token using the driver's actual
-reveal `Chain` plus signed `PrivateMessage`, bound by config/sid/phase/round/
-sender/receiver. The scheduled form emits evidence from DKG shares and triple
-re-shares. The legacy token and auditor remain forgeable and unchanged.
+approach; review of `7cd4276` closed EE-1/EE-2 and reported no open finding
+against the proof draft. Its §6/G6 distribution and composition arguments are
+still not a written accepted proof or permission to implement the candidate in
+legacy paths without fresh review. `docs/remediation/H4.md` and
+`remediation/src/evidence.rs` add H-4 candidates with no detached commitment:
+a core-envelope token and a scheduled token using the driver's actual reveal
+`Chain` plus signed `PrivateMessage`, bound by config/sid/phase/round/
+sender/receiver. Review of `7cd4276` found no honest-dealer framing and rated
+both conditionally sound subject to the one-reveal premise now recorded in
+`H4.md`; that premise clarification is unreviewed. The scheduled form emits
+evidence from DKG shares and triple re-shares. The legacy token and auditor
+remain forgeable and unchanged.
 
 The repo is a **three-crate workspace**: the core library at the repo root
 (`ohm-ecdsa`, dependency-pure, no networking), the transport
@@ -211,20 +214,20 @@ reference profile with `-p ohm-ecdsa-remediation`.
   each sign vector re-parsed and k256-verified; regenerate with
   `OHM_BLESS_VECTORS=1 cargo test -p ohm-ecdsa --test vectors`). All 123
   pass at the time of writing.
-- `cargo test -p ohm-ecdsa-remediation` — 34 isolated C-1/H-1/H-2/H-4 reference
-  tests (33 integration + one internal completion mutation):
+- `cargo test -p ohm-ecdsa-remediation` — 35 isolated C-1/H-1/H-2/H-4 reference
+  tests (34 integration + one internal completion mutation):
   executing scheduled DKG→presign→certified-sign full arc, cross-message C-1
   attacks at 2-of-3/3-of-5/4-of-7, backup-before-id restore, certificate
   mutations and wrong-field pool-poisoning control, coordinator-burn guard,
   refresh/TTL/authorization, permit single-use and signed-share/certificate-gated
   combination checks, exact-slot replay rejection, automatic early-buffer opening,
   overflow/foreign-committee admission controls, T-1 boundary and short-window
-  mutation, nonuniform per-link initial/relay/private delivery with asymmetric
-  equivocation and exact-deadline non-vacuity controls, silent/full-length/flood
-  DS cases, private/complaint scheduling, and executing-driver silent/equivocating/
-  malformed broadcasts, triple degree/empty-vector rejection, signed bad-share
-  evidence with correct-defense framing controls, false complaints with valid/
-  withheld/wrong-slot/wrongly-signed evidence resolving without accuser blame,
+  mutation, nonuniform per-link and candidate-selective delivery, a 3-of-5
+  relay-of-relay schedule, accept/reject deadline controls, silent/full-length/
+  flood DS cases, private/complaint scheduling, and executing-driver silent/
+  equivocating/malformed broadcasts, triple degree/empty-vector rejection, signed
+  bad-share evidence with correct-defense framing controls, false complaints with
+  valid/withheld/wrong-slot/wrongly-signed evidence resolving without accuser blame,
   and missing-share defense recovery with a valid signature; H-4 genuine-bad-share
   evidence, original detached-commitment/cross-session forgeries, correctly signed
   binding mutations, envelope/payload shapes, registry failures, and token decoder

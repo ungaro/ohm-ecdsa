@@ -113,16 +113,16 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
 | `remediation/src/intent.rs` | Signed intents/acks, opaque driver completion, positive in-memory provenance, q-certificates, single-use signing permit, release/refresh/restart transitions, public-context share verification |
 | `remediation/src/broadcast.rs` | Scheduled Dolev–Strong chains, sender-local send, early buffering, two-candidate immediate relay, full-length no-relay rule, silent-sender `⊥` |
 | `remediation/src/schedule.rs` | Session binding, arithmetic origins/deadlines, preparation gaps, signed private slots, fixed complaint/defense schedule |
-| `remediation/src/offline.rs` | Executing in-process DKG/triples/presign driver, per-link delivery-delay injection, canonical payload codec, signed-private-message complaint evidence, public defense adjudication, driver-issued `PresignCompletion` |
-| `remediation/tests/remediation.rs` + `evidence.rs` + internal unit test | 34 full-arc, C-1 rollback, certificate, completion-capability, H-2/H-4 evidence/framing, offline-fault, nonuniform-delivery, broadcast-boundary, and scheduling tests |
+| `remediation/src/offline.rs` | Executing in-process DKG/triples/presign driver, per-link and per-candidate delivery-delay injection, canonical payload codec, signed-private-message complaint evidence, public defense adjudication, driver-issued `PresignCompletion` |
+| `remediation/tests/remediation.rs` + `evidence.rs` + internal unit test | 35 full-arc, C-1 rollback, certificate, completion-capability, H-2/H-4 evidence/framing, offline-fault, nonuniform/candidate-selective delivery, 3-of-5 relay-chain, broadcast-boundary, and scheduling tests |
 
 This is a reference implementation only. It has no mesh integration, production
 wire transport, fsynced store, measured `Δ_prep`, or production deployment claim.
 
 ## 5. Verification artifacts
 
-- `cargo test --workspace`: **267 tests** at the documented revision — 123 core,
-  110 node, and 34 remediation. The core includes the F1–F8 blame matrix,
+- `cargo test --workspace`: **268 tests** at the documented revision — 123 core,
+  110 node, and 35 remediation. The core includes the F1–F8 blame matrix,
   property tests, deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.

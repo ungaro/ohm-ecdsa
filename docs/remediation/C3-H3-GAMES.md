@@ -8,8 +8,10 @@ query accounting, but required DD-1–DD-4 to be closed; see the
 [DD review](../reviews/2026-12-03-dd-review.md). Review of `894fca8` closed
 DD-2–DD-4, confirmed DD-1's straight-line approach, and required EE-1/EE-2
 corrections for challenge grinding and generic-model accounting; see the
-[EE review](../reviews/2026-12-03-ee-review.md). This revision incorporates those
-corrections and awaits another line-by-line check. No C2/C5, UC, production, or
+[EE review](../reviews/2026-12-03-ee-review.md). Review of `7cd4276` closed
+EE-1/EE-2 and reported no open finding against this draft, while emphasizing that
+§6 and the G6 hop are arguments rather than a complete written proof; see the
+[FF review](../reviews/2026-12-13-ff-review.md). No C2/C5, UC, production, or
 legacy-protocol claim is made. The repository remains **UNSOUND**.
 
 This document supersedes any proposed reuse of the withdrawn manuscript's old

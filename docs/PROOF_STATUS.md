@@ -87,7 +87,7 @@ composition**, not a machine-checked proof of adversarial non-aborting C1.
 | Legacy one-round S1 signing | **PROHIBITED** until certified agreed intent, durable at-most-once acknowledgement, and burn-before-release (C-1) |
 | Current echo acceptor | **NOT CONSISTENT** at `n = 2T−1` (H-1) |
 | Legacy core/node complaint arbitration | **FRAMING-FAULTY** (H-2); isolated signed-evidence repair confirmed at `9c34f8f`, subject to CC-1 timing assumption |
-| Legacy blame-token verifier | **FORGEABLE** against an honest dealer (H-4); unreviewed core-envelope and scheduled-driver token candidates exist, but the legacy auditor is unchanged |
+| Legacy blame-token verifier | **FORGEABLE** against an honest dealer (H-4); core-envelope and scheduled-driver candidates were conditionally sound at `7cd4276` subject to the one-reveal premise now documented but not yet re-reviewed; the legacy auditor is unchanged |
 | HD tweaks and re-randomization | **OUTSIDE ANY THEOREM** (M-8; G1 remains open) |
 | Testnet/frontend demonstrations | **HISTORICAL INTEROPERABILITY ONLY**, not safe signing evidence |
 
@@ -104,8 +104,9 @@ with Z-1–Z-4 met at the design level. The
 flaw in the game order or distribution arguments. Review of `894fca8` closed
 DD-2–DD-4 and confirmed DD-1's straight-line approach, while EE-1 required global
 challenge-grinding accounting and EE-2 required fresh-encoding and `O(log q)`
-scalar-multiplication costs. The current revision incorporates those corrections
-and awaits another line-by-line check. No accepted proof or C2/C5 repair is claimed;
+scalar-multiplication costs. Review of `7cd4276` closed EE-1/EE-2 and reported no
+open finding against the proof draft, while noting that §6/G6 remain arguments
+rather than a complete proof. No accepted proof or C2/C5 repair is claimed;
 all C1–C6 rows stay withdrawn.
 
 A future status upgrade requires, in order:
@@ -116,11 +117,12 @@ A future status upgrade requires, in order:
    private/complaint/defense rounds, and `W ≥ σ + d`;
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
-   split views. An executing in-process DKG/presign driver and 34 remediation
-   tests now exist, including nonuniform per-link delivery/deadline controls,
-   signed-evidence complaint/framing controls, and the isolated H-4 token
-   forgery/mutation matrix, but do not cover the complete matrix or repair the
-   legacy node;
+   split views. An executing in-process DKG/presign driver and 35 remediation
+   tests now exist, including nonuniform and candidate-selective delivery, a
+   3-of-5 relay-of-relay schedule, accept/reject boundary controls, signed-
+   evidence complaint/framing controls, and the isolated H-4 token forgery/
+   mutation matrix, but do not cover the complete matrix or repair the legacy
+   node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,
    with running-machine rollback excluded or handled by external monotonic
    state, and with offline timing retained as a key-safety assumption unless a

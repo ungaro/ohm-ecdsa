@@ -17,6 +17,7 @@ use ohm_ecdsa_remediation::schedule::{
     NO_DEFENSE, PRESIGN_SLOT_COUNT,
 };
 use ohm_ecdsa_remediation::RemediationError;
+use sha2::{Digest, Sha256};
 
 fn transport_key(seed: u8, party: usize) -> SigningKey {
     let mut bytes = [0u8; 32];
@@ -162,11 +163,25 @@ fn presign_case(
     Vec<CertifiedNode>,
     Result<Vec<[u8; 32]>, RemediationError>,
 ) {
-    let params = Params::new(3, 2).unwrap();
+    presign_case_for(3, 2, 120, faults, mutate_config)
+}
+
+fn presign_case_for(
+    n: usize,
+    t: usize,
+    seed: u8,
+    faults: &[OfflineFault],
+    mutate_config: impl FnOnce(&mut SessionConfig),
+) -> (
+    AffinePoint,
+    Vec<CertifiedNode>,
+    Result<Vec<[u8; 32]>, RemediationError>,
+) {
+    let params = Params::new(n, t).unwrap();
     let committee = params.parties();
-    let (transport_keys, registry) = registry_for(3, 120);
+    let (transport_keys, registry) = registry_for(n, seed);
     let root = compute_committee_root(&committee, &registry).unwrap();
-    let mut rngs = sim::make_rngs(3, 121);
+    let mut rngs = sim::make_rngs(n, seed as u64 + 1);
     let keys = offline::run_keygen(
         &params,
         SessionConfig::dkg(&params, root, 100, 2, 3, 5),
@@ -699,36 +714,120 @@ fn nonuniform_delays_within_bounds_preserve_full_arc() {
 }
 
 #[test]
+fn candidate_selective_equivocation_exercises_3_of_5_relay_chains() {
+    let alternate = b"selective candidate B".to_vec();
+    let alternate_digest = Sha256::digest(&alternate).into();
+    let mut faults = vec![OfflineFault::EquivocateBroadcast {
+        round: 1,
+        sender: 1,
+        alternate: alternate.clone(),
+    }];
+
+    // The unnamed candidate A goes initially only to party 2 and is relayed by
+    // party 2. Candidate B goes initially only to party 3 and is relayed by party
+    // 3. T=3 then requires length-three chains (1→2→4→5 and 1→3→4→5), exercising
+    // a relay of a relay inside the executing driver rather than only slot tests.
+    for receiver in 2..=5 {
+        faults.push(OfflineFault::DelayBroadcast {
+            round: 1,
+            sender: 1,
+            relayer: None,
+            receiver,
+            delay: if receiver == 2 { 0 } else { 15 },
+        });
+        faults.push(OfflineFault::DelayBroadcastCandidate {
+            round: 1,
+            sender: 1,
+            relayer: None,
+            receiver,
+            payload_digest: alternate_digest,
+            delay: if receiver == 3 { 0 } else { 15 },
+        });
+        for relayer in [2, 3] {
+            faults.push(OfflineFault::DelayBroadcast {
+                round: 1,
+                sender: 1,
+                relayer: Some(relayer),
+                receiver,
+                delay: if relayer == 2 { 0 } else { 15 },
+            });
+            faults.push(OfflineFault::DelayBroadcastCandidate {
+                round: 1,
+                sender: 1,
+                relayer: Some(relayer),
+                receiver,
+                payload_digest: alternate_digest,
+                delay: if relayer == 3 { 0 } else { 15 },
+            });
+        }
+    }
+
+    let (x, nodes, result) = presign_case_for(5, 3, 130, &faults, |_| {});
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(
+                abort.detail,
+                "two conflicting sender-signed broadcast candidates"
+            );
+        }
+        other => panic!("expected 3-of-5 selective-equivocation abort, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+}
+
+#[test]
 fn deadline_delivery_mutations_are_non_vacuous() {
-    // Round 1 has origin 100 and deadline 110 in this fixture. Arrival exactly
-    // at the deadline is too late; ignoring DelayBroadcast would make this pass.
-    let (x, nodes, result) = presign_case(
-        &[
-            OfflineFault::DelayBroadcast {
+    let payload = b"deadline candidate".to_vec();
+    let payload_digest = Sha256::digest(&payload).into();
+    let broadcast_faults = |direct_delay: u64, relay_delay: u64| {
+        vec![
+            OfflineFault::MalformedBroadcast {
+                round: 1,
+                sender: 1,
+                payload: payload.clone(),
+            },
+            OfflineFault::DelayBroadcastCandidate {
                 round: 1,
                 sender: 1,
                 relayer: None,
                 receiver: 2,
-                delay: 10,
+                payload_digest,
+                delay: direct_delay,
             },
-            OfflineFault::DelayBroadcast {
+            OfflineFault::DelayBroadcastCandidate {
                 round: 1,
                 sender: 1,
                 relayer: Some(3),
                 receiver: 2,
-                delay: 7,
+                payload_digest,
+                delay: relay_delay,
             },
-        ],
-        |_| {},
-    );
+        ]
+    };
+
+    // Round 1 has origin 100 and deadline 110. The direct initial chain arrives
+    // too late at 110, but party 3's length-two relay arrives at 109 and is
+    // accepted, so the signed malformed payload reaches the common public-
+    // validity check and is attributed to its sender.
+    let (x, nodes, result) = presign_case(&broadcast_faults(10, 6), |_| {});
+    match result {
+        Err(RemediationError::ProtocolAbort(abort)) => {
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(abort.detail, "sender-signed payload is non-canonical");
+        }
+        other => panic!("expected accepted-before-deadline control, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+
+    // The same two paths arrive exactly at 110. Both are rejected; ignoring the
+    // candidate delay would incorrectly take the attributed-malformed branch.
+    let (x, nodes, result) = presign_case(&broadcast_faults(10, 7), |_| {});
     assert!(matches!(result, Err(RemediationError::Protocol(_))));
     assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
 
-    // Round 2's private deadline is origin 115 + W = 120. The bad signed share
-    // therefore is not accepted evidence; its equally bad public defense still
-    // blames the dealer. Without DelayPrivate this takes the evidence branch.
-    let (x, nodes, result) = presign_case(
-        &[
+    let private_faults = |delay: u64| {
+        vec![
             OfflineFault::BadPrivateShare {
                 round: 2,
                 from: 1,
@@ -738,11 +837,24 @@ fn deadline_delivery_mutations_are_non_vacuous() {
                 round: 2,
                 from: 1,
                 to: 2,
-                delay: 5,
+                delay,
             },
-        ],
-        |_| {},
-    );
+        ]
+    };
+
+    // Round 2's private deadline is 120. Arrival at 119 accepts the bad signed
+    // share as evidence, while arrival at 120 leaves only the bad public defense.
+    let (x, nodes, result) = presign_case(&private_faults(4), |_| {});
+    match result {
+        Err(RemediationError::ProtocolAbortWithEvidence { abort, .. }) => {
+            assert_eq!(abort.blamed, vec![1]);
+            assert_eq!(abort.detail, "authenticated private share is invalid");
+        }
+        other => panic!("expected accepted private-share evidence, got {other:?}"),
+    }
+    assert!(nodes.iter().all(|node| !node.has_live(key_id(&x), 1)));
+
+    let (x, nodes, result) = presign_case(&private_faults(5), |_| {});
     match result {
         Err(RemediationError::ProtocolAbort(abort)) => {
             assert_eq!(abort.blamed, vec![1]);

@@ -56,7 +56,7 @@ interchangeable:
 | Lean model | `formal/` | Kernel-checked algebra, explicit curve/subgroup results, abstract state machines | Computational ROM/AGM/EC-GGM reductions |
 | Rust→Lean extraction | `proofs/` | Functional formulas and branches for selected pure Rust kernels | Whole-session, whole-crate, `k256`-internal, network, storage, or compiled-code equivalence |
 | Rust tests and fuzzing | `tests/`, `node/tests/`, `fuzz/` | Behavioral corroboration, fault attribution, regression detection | Cryptographic proof obligations |
-| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines, signed complaint evidence, driver-bound H-4 tokens, and 34 tests | Mesh integration, fsynced storage, or production security |
+| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines, signed complaint evidence, driver-bound H-4 tokens, and 35 tests | Mesh integration, fsynced storage, or production security |
 | Sage probe | `analysis/` | Small-scale empirical evidence about G1 and a positive control | A proof at secp256k1 scale |
 | EVM/frontend demos | `demo-evm/`, `frontend/` | End-to-end interoperability and interactive explanation | Mainnet readiness or protocol security |
 
@@ -110,10 +110,11 @@ root and the networked companion in [`../node/README.md`](../node/README.md).
    reduction?
 5. The isolated signed-private-message complaint rule is confirmed at `9c34f8f`;
    can it be composed under the explicit CC-1 defense-revelation/timing assumption?
-   Does the unreviewed [H-4 token candidate](./remediation/H4.md) reject every
-   detached-commitment, cross-session/phase/round, wrong-sender, and codec mutation?
-   Is the scheduled token's emitted `Chain`/`PrivateMessage` the actual accepted
-   evidence, and does malformed-payload acceptance exactly mirror the driver?
+   Review of `7cd4276` found no honest-dealer framing in the
+   [H-4 token candidates](./remediation/H4.md), subject to their one-reveal-per-slot
+   premise. Does the newly documented premise cover standalone and scheduled use,
+   and does the driver retain the chain for the agreed payload rather than merely
+   the first candidate?
 
 These questions follow the confirmed break; they are not assertions that the
 current implementation is safe.
@@ -121,7 +122,7 @@ current implementation is safe.
 ## 5. Reproduce the public artifacts
 
 ```bash
-# Rust core + node + isolated remediation: 267 tests at the documented revision
+# Rust core + node + isolated remediation: 268 tests at the documented revision
 cargo test --workspace
 
 # Remediation profile only
@@ -177,12 +178,14 @@ parts of the system. None substitutes for external cryptographic review.
 - [`reviews/2026-12-03-h4-remediation-changelog.md`](./reviews/2026-12-03-h4-remediation-changelog.md) — isolated H-4 signed-reveal token implementation, original-forgery regression, signed mutations, and verification results.
 - [`reviews/2026-12-03-ee-review.md`](./reviews/2026-12-03-ee-review.md) — DD closure confirmation and EE-1/EE-2 challenge-grinding/generic-model findings.
 - [`reviews/2026-12-03-ee-h4-integration-changelog.md`](./reviews/2026-12-03-ee-h4-integration-changelog.md) — EE proof corrections and scheduled-driver H-4 evidence integration for external review.
+- [`reviews/2026-12-13-ff-review.md`](./reviews/2026-12-13-ff-review.md) — EE closure and conditional H-4 assessment, with FF-1–FF-3 premise/evidence-chain/delivery findings.
+- [`reviews/2026-12-13-ff-remediation-changelog.md`](./reviews/2026-12-13-ff-remediation-changelog.md) — FF-1–FF-3 responses, candidate-selective 3-of-5 schedules, matched deadline controls, and verification.
 - [`remediation/C1-H1.md`](./remediation/C1-H1.md) — revision 8 asynchronous online-signing, scheduled offline-broadcast, and public complaint-evidence repair.
 - [`remediation/STATE_MACHINES.md`](./remediation/STATE_MACHINES.md) — normative admission, slot, signing, release, restart, and refresh transitions.
 - [`remediation/DOLEV_STRONG_PROOF.md`](./remediation/DOLEV_STRONG_PROOF.md) — exact scheduled-broadcast proof draft.
-- [`remediation/H4.md`](./remediation/H4.md) — unreviewed core-envelope and scheduled-driver dealt-share token repairs binding signed reveals and private evidence; legacy H-4 remains unchanged.
+- [`remediation/H4.md`](./remediation/H4.md) — conditionally reviewed core-envelope and scheduled-driver dealt-share token repairs binding signed reveals and private evidence; the one-reveal premise is documented, legacy H-4 remains unchanged.
 - [`remediation/C3-H3.md`](./remediation/C3-H3.md) — full-Pedersen construction, `OpenPower`/product proofs, and external-challenge simulation; Z-1–Z-4 are closed at the design level.
-- [`remediation/C3-H3-GAMES.md`](./remediation/C3-H3-GAMES.md) — G0–G6 proof draft with public bad events, straight-line EC-GGM extraction, exact `(v,R)`/P4/signing distributions, capped abort/query accounting, and the assembled candidate bound; EE-1/EE-2 revisions await line-by-line review.
+- [`remediation/C3-H3-GAMES.md`](./remediation/C3-H3-GAMES.md) — G0–G6 proof draft with public bad events, straight-line EC-GGM extraction, exact `(v,R)`/P4/signing distributions, capped abort/query accounting, and the assembled candidate bound; EE-1/EE-2 closed at `7cd4276`, with §6/G6 still requiring a complete proof.
 - [`../SPEC.md`](../SPEC.md) — authoritative protocol specification, security
   sketch/pointers, patent analysis, deployment topologies, comparison.
 - [`THREATMODEL.md`](./THREATMODEL.md) — concise security model and non-claims.

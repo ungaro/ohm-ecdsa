@@ -97,12 +97,14 @@ broken pre-review flows.
   and `PrivateMessage`; both formats sign phase explicitly. The driver emits
   `ProtocolAbortWithEvidence` for DKG shares and triple re-shares, with canonical
   archiving and offline verification against the authenticated session config.
-- Both H-4 candidates are unreviewed. The legacy auditor is unchanged; the
+- Review of `7cd4276` found no honest-dealer framing and rated both H-4 candidates
+  conditionally sound subject to the one-reveal premise in `../docs/remediation/H4.md`.
+  That premise clarification is unreviewed. The legacy auditor is unchanged; the
   scheduled form is integrated only into this in-process driver.
 
 ## Negative and mutation evidence
 
-The remediation suite currently has 34 tests (33 integration tests plus one
+The remediation suite currently has 35 tests (34 integration tests plus one
 internal completion-capability mutation test) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
@@ -119,8 +121,9 @@ internal completion-capability mutation test) covering:
 - range-overflow/unbounded-range/foreign-committee admission rejection;
 - the T-1 boundary at T = 3 and T = 4, plus the known-bad `W < σ+d` split;
 - nonuniform initial-chain, relay, and private-input delays throughout a full
-  presign, an asymmetric equivocation schedule, and exact-deadline controls that
-  fail if the injected broadcast/private delays are ignored;
+  presign, candidate-selective equivocation paths in a 3-of-5 driver schedule
+  exercising relays of relays, and accept/reject controls at `deadline−1` and
+  `deadline` for both broadcast and private inputs;
 - silent senders, full-length early chains, candidate floods, early private input,
   missing private input, fixed empty complaints/defenses, and sid separation;
 - executing-driver silent/equivocating/malformed broadcast failures, high-degree
@@ -170,9 +173,9 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
   conditionally sound as a plan with Z-1–Z-4 met at the design level. The
   [game-sequence draft](../docs/remediation/C3-H3-GAMES.md) supplies the requested
   proof object. Review of `4ecd74d` confirmed its game order, distributions, and
-  query accounting subject to DD-1–DD-4; the straight-line-extraction revision
-  awaits another line-by-line check after EE-1/EE-2. No Pedersen protocol code is
-  implemented here.
+  query accounting subject to DD-1–DD-4. Review of `7cd4276` closed EE-1/EE-2 and
+  reported no open finding against the draft; §6/G6 remain arguments rather than
+  a complete proof. No Pedersen protocol code is implemented here.
 
 ## Run
 

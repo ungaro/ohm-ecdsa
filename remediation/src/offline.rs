@@ -97,6 +97,17 @@ pub enum OfflineFault {
         receiver: PartyId,
         delay: u64,
     },
+    /// Candidate-selective form of `DelayBroadcast`. Only the chain whose payload
+    /// has this SHA-256 digest is delayed, allowing different signed values from
+    /// an equivocator to follow different delivery schedules.
+    DelayBroadcastCandidate {
+        round: u32,
+        sender: PartyId,
+        relayer: Option<PartyId>,
+        receiver: PartyId,
+        payload_digest: [u8; 32],
+        delay: u64,
+    },
     /// Override one signed private input's send-to-receive delay. Delivery at or
     /// after the hard deadline is missing and triggers the complaint schedule.
     DelayPrivate {
@@ -399,7 +410,29 @@ impl ScheduledDriver {
         sender: PartyId,
         relayer: Option<PartyId>,
         receiver: PartyId,
+        chain: &Chain,
     ) -> u64 {
+        let payload_digest = chain.payload_digest();
+        if let Some(delay) = self.faults.iter().find_map(|fault| match fault {
+            OfflineFault::DelayBroadcastCandidate {
+                round: fault_round,
+                sender: fault_sender,
+                relayer: fault_relayer,
+                receiver: fault_receiver,
+                payload_digest: fault_digest,
+                delay,
+            } if *fault_round == round
+                && *fault_sender == sender
+                && *fault_relayer == relayer
+                && *fault_receiver == receiver
+                && *fault_digest == payload_digest =>
+            {
+                Some(*delay)
+            }
+            _ => None,
+        }) {
+            return delay;
+        }
         self.faults
             .iter()
             .find_map(|fault| match fault {
@@ -540,7 +573,7 @@ impl ScheduledDriver {
                     } if *fault_round == round && *fault_sender == sender
                 )
             });
-            let mut accepted_chain = None;
+            let mut initial_chains = Vec::new();
             if !silent {
                 for payload in candidates.get(&sender).into_iter().flatten() {
                     let chain = Chain::initial(
@@ -548,12 +581,13 @@ impl ScheduledDriver {
                         payload.clone(),
                         &self.transport_keys[sender - 1],
                     )?;
-                    accepted_chain.get_or_insert_with(|| chain.clone());
+                    initial_chains.push(chain.clone());
                     for (receiver, slot) in slots.iter_mut().enumerate() {
                         if receiver + 1 == sender {
                             slot.send(origin, chain.clone(), &self.registry)?;
                         } else {
-                            let delay = self.broadcast_delay(round, sender, None, receiver + 1);
+                            let delay =
+                                self.broadcast_delay(round, sender, None, receiver + 1, &chain);
                             let arrival = self.arrival(origin, delay)?;
                             pending
                                 .entry(arrival)
@@ -574,8 +608,13 @@ impl ScheduledDriver {
                     )?;
                     for relay in relays {
                         for target in 0..self.params.n {
-                            let delay =
-                                self.broadcast_delay(round, sender, Some(receiver + 1), target + 1);
+                            let delay = self.broadcast_delay(
+                                round,
+                                sender,
+                                Some(receiver + 1),
+                                target + 1,
+                                &relay,
+                            );
                             let arrival = self.arrival(now, delay)?;
                             next.push((arrival, target, relay.clone()));
                         }
@@ -621,10 +660,11 @@ impl ScheduledDriver {
                 }
             }
             let bytes = agreed.expect("nonempty honest-majority committee");
-            sender_chains.insert(
-                sender,
-                accepted_chain.expect("a valued broadcast has an initial sender chain"),
-            );
+            let accepted_chain = initial_chains
+                .into_iter()
+                .find(|chain| chain.payload == bytes)
+                .expect("a valued broadcast has an initial chain for its agreed payload");
+            sender_chains.insert(sender, accepted_chain);
             let value = decode_payload(&bytes).ok_or_else(|| {
                 self.abort(phase, sender, "sender-signed payload is non-canonical")
             })?;
