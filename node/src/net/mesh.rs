@@ -79,7 +79,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use k256::ecdsa::{SigningKey, VerifyingKey};
 use k256::SecretKey;
@@ -89,7 +89,9 @@ use rand::Rng;
 use rustls::{ClientConnection, ServerConnection, StreamOwned};
 
 use crate::tls::CommitteeTls;
-use crate::wire::{frame_bytes, read_frame, write_frame, FrameBound, Received, WireMessage};
+use crate::wire::{
+    frame_bytes, read_frame, write_frame, FrameBound, Received, ScheduledReceived, WireMessage,
+};
 
 /// A broadcast slot `(sid, phase, round, from)`: at most one echo per
 /// node per slot (the §4.7 first-echo rule — an equivocating sender
@@ -104,6 +106,13 @@ pub const READ_POLL: Duration = Duration::from_millis(250);
 /// Write timeout on every outgoing connection: a dead peer fails the
 /// send (triggering reconnect) instead of parking the writer thread.
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Scheduled writes run on per-peer workers, never on the protocol thread.
+/// A shorter timeout abandons a stalled link without holding a worker for the
+/// legacy ten-second interval.
+const SCHEDULED_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
+const SCHEDULED_WRITE_BOUND: usize = 256;
+const SCHEDULED_PEER_INBOX_BOUND: usize = 128;
 
 /// Bounded mailbox between the reader threads and the acceptor
 /// (collector): full means the acceptor is not keeping up — frames are
@@ -232,6 +241,34 @@ impl IoStream for StreamOwned<ServerConnection, TcpStream> {
 
 pub(crate) type BoxedStream = Box<dyn IoStream>;
 
+/// Wall-clock configuration times anchored once to a monotonic clock. Later
+/// `SystemTime` steps cannot move scheduled origins or arrival timestamps.
+#[derive(Clone, Copy)]
+pub(crate) struct ScheduledClock {
+    wall_anchor_ms: u64,
+    monotonic_anchor: Instant,
+}
+
+impl ScheduledClock {
+    fn new() -> Self {
+        let wall_anchor_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or(Duration::ZERO)
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX);
+        Self {
+            wall_anchor_ms,
+            monotonic_anchor: Instant::now(),
+        }
+    }
+
+    pub(crate) fn now(&self) -> u64 {
+        self.wall_anchor_ms
+            .saturating_add(self.monotonic_anchor.elapsed().as_millis() as u64)
+    }
+}
+
 /// Shared per-node state: the outgoing half of the mesh plus the keys.
 pub(crate) struct NodeShared<M> {
     id: PartyId,
@@ -250,8 +287,16 @@ pub(crate) struct NodeShared<M> {
     journal: Mutex<BTreeMap<Vec<u8>, Vec<WireMessage<M>>>>,
     /// Broadcast slots this node already echoed.
     echoed: Mutex<BTreeSet<SlotKey>>,
-    /// The mailbox every verified message is delivered to.
+    /// The mailbox every verified legacy message is delivered to.
     inbox: SyncSender<Received<M>>,
+    /// Scheduled P2P mailbox. Its presence disables every legacy echo path.
+    scheduled_inbox: Option<SyncSender<ScheduledReceived<M>>>,
+    /// Number of queued scheduled envelopes per authenticated sender.
+    scheduled_pending: Mutex<BTreeMap<PartyId, usize>>,
+    /// Bounded per-peer writers; protocol threads only perform `try_send`.
+    scheduled_writers: Mutex<BTreeMap<PartyId, SyncSender<WireMessage<M>>>>,
+    /// Monotonic scheduled runtime clock (None in legacy mode).
+    scheduled_clock: Option<ScheduledClock>,
     /// Deliver this node's own echoes to its own mailbox (M2 per-node
     /// acceptor; see the module docs).
     self_echo_loopback: Mutex<bool>,
@@ -299,7 +344,7 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
         registry: BTreeMap<PartyId, VerifyingKey>,
         inbox: SyncSender<Received<M>>,
     ) -> io::Result<Self> {
-        Self::bind_inner(id, bind, key, registry, inbox, None)
+        Self::bind_inner(id, bind, key, registry, inbox, None, None)
     }
 
     /// [`Node::bind`] with M3c mTLS on every connection (SPEC §13.1):
@@ -315,7 +360,29 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
         inbox: SyncSender<Received<M>>,
         tls: Arc<CommitteeTls>,
     ) -> io::Result<Self> {
-        Self::bind_inner(id, bind, key, registry, inbox, Some(tls))
+        Self::bind_inner(id, bind, key, registry, inbox, Some(tls), None)
+    }
+
+    /// Scheduled-only transport: mTLS is mandatory, broadcasts/echoes are
+    /// rejected, arrival times are monotonic, and sends use per-peer queues.
+    pub(crate) fn bind_scheduled_tls(
+        id: PartyId,
+        bind: SocketAddr,
+        key: &SecretKey,
+        registry: BTreeMap<PartyId, VerifyingKey>,
+        inbox: SyncSender<Received<M>>,
+        scheduled_inbox: SyncSender<ScheduledReceived<M>>,
+        tls: Arc<CommitteeTls>,
+    ) -> io::Result<Self> {
+        Self::bind_inner(
+            id,
+            bind,
+            key,
+            registry,
+            inbox,
+            Some(tls),
+            Some(scheduled_inbox),
+        )
     }
 
     fn bind_inner(
@@ -325,9 +392,11 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
         registry: BTreeMap<PartyId, VerifyingKey>,
         inbox: SyncSender<Received<M>>,
         tls: Option<Arc<CommitteeTls>>,
+        scheduled_inbox: Option<SyncSender<ScheduledReceived<M>>>,
     ) -> io::Result<Self> {
         let listener = TcpListener::bind(bind)?;
         let local = listener.local_addr()?;
+        let scheduled_clock = scheduled_inbox.is_some().then(ScheduledClock::new);
         let shared = Arc::new(NodeShared {
             id,
             key: SigningKey::from(key),
@@ -339,6 +408,10 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
             journal: Mutex::new(BTreeMap::new()),
             echoed: Mutex::new(BTreeSet::new()),
             inbox,
+            scheduled_inbox,
+            scheduled_pending: Mutex::new(BTreeMap::new()),
+            scheduled_writers: Mutex::new(BTreeMap::new()),
+            scheduled_clock,
             self_echo_loopback: Mutex::new(false),
             send_delay: Mutex::new(Duration::ZERO),
             tls,
@@ -408,6 +481,24 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
         self.shared.tls.is_some()
     }
 
+    pub(crate) fn scheduled_now(&self) -> u64 {
+        self.shared
+            .scheduled_clock
+            .expect("scheduled clock present")
+            .now()
+    }
+
+    pub(crate) fn note_scheduled_received(&self, from: PartyId) {
+        let mut pending = self
+            .shared
+            .scheduled_pending
+            .lock()
+            .expect("mesh mutex poisoned");
+        if let Some(count) = pending.get_mut(&from) {
+            *count = count.saturating_sub(1);
+        }
+    }
+
     /// Drop the journal entries of a FINISHED session (H2): `sid_prefix`
     /// matches the session's sid and every derived sub-session sid (the
     /// drivers build them by suffix concatenation, e.g. `sid ‖ "/t1"`).
@@ -471,6 +562,9 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
                 .lock()
                 .expect("mesh mutex poisoned")
                 .insert(peer, Arc::new(Mutex::new(boxed)));
+            if self.shared.scheduled_clock.is_some() {
+                spawn_scheduled_writer(&self.shared, peer);
+            }
         }
         Ok(())
     }
@@ -479,6 +573,22 @@ impl<M: Clone + Encode + Decode + FrameBound + Send + 'static> Node<M> {
     /// is journaled BEFORE the write is attempted (H2: a failed write
     /// triggers reconnection and the journal re-sync re-delivers it).
     pub(crate) fn send_to(&self, to: PartyId, msg: &WireMessage<M>) {
+        if self.shared.scheduled_clock.is_some() {
+            let writer = self
+                .shared
+                .scheduled_writers
+                .lock()
+                .expect("mesh mutex poisoned")
+                .get(&to)
+                .cloned();
+            if let Some(writer) = writer {
+                if writer.try_send(msg.clone()).is_err() {
+                    self.shared.bump(|m| m.dropped_inbox_full += 1);
+                    eprintln!("[node {}] scheduled write queue for {to} is full", self.id);
+                }
+            }
+            return;
+        }
         journal_push(&self.shared, msg);
         send_raw(&self.shared, to, msg);
     }
@@ -579,7 +689,12 @@ fn dial<M>(shared: &NodeShared<M>, peer: PartyId, addr: SocketAddr) -> io::Resul
         Some(tls) => Box::new(tls.client_handshake(peer, stream)?),
         None => Box::new(stream),
     };
-    boxed.set_io_timeouts(None, Some(WRITE_TIMEOUT))?;
+    let write_timeout = if shared.scheduled_clock.is_some() {
+        SCHEDULED_WRITE_TIMEOUT
+    } else {
+        WRITE_TIMEOUT
+    };
+    boxed.set_io_timeouts(None, Some(write_timeout))?;
     Ok(boxed)
 }
 
@@ -715,6 +830,56 @@ fn resend_journal<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
             return;
         }
     }
+}
+
+/// Drain one peer's bounded queue independently of every protocol and peer
+/// thread. A stalled socket can delay only this worker; it cannot hold up an
+/// offline round, another peer's send, or private-share delivery.
+fn spawn_scheduled_writer<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
+    shared: &Arc<NodeShared<M>>,
+    peer: PartyId,
+) {
+    let (sender, receiver) = std::sync::mpsc::sync_channel(SCHEDULED_WRITE_BOUND);
+    shared
+        .scheduled_writers
+        .lock()
+        .expect("mesh mutex poisoned")
+        .insert(peer, sender);
+    let task = Arc::clone(shared);
+    let handle = thread::spawn(move || loop {
+        if task.shutdown.load(Ordering::SeqCst) {
+            return;
+        }
+        let msg = match receiver.recv_timeout(READ_POLL) {
+            Ok(msg) => msg,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+        };
+        let conn = task
+            .out
+            .lock()
+            .expect("mesh mutex poisoned")
+            .get(&peer)
+            .cloned();
+        let Some(conn) = conn else {
+            kick_reconnect(&task, peer);
+            continue;
+        };
+        let failed = match conn.lock() {
+            Ok(mut stream) => write_frame(&mut *stream, &msg).is_err(),
+            Err(_) => true,
+        };
+        if failed {
+            kick_reconnect(&task, peer);
+        } else {
+            task.bump(|m| m.frames_sent += 1);
+        }
+    });
+    shared
+        .handles
+        .lock()
+        .expect("mesh mutex poisoned")
+        .push(handle);
 }
 
 fn send_raw<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
@@ -933,7 +1098,8 @@ fn reader_loop<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
                     );
                     return;
                 }
-                handle(msg, shared);
+                let received_at = shared.scheduled_clock.map(|clock| clock.now());
+                handle(msg, shared, received_at);
             }
             Ok(None) => return, // peer closed the connection
             Err(e)
@@ -956,6 +1122,7 @@ fn reader_loop<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
 fn handle<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
     msg: WireMessage<M>,
     shared: &Arc<NodeShared<M>>,
+    received_at: Option<u64>,
 ) {
     if !msg.verify(&shared.registry) {
         shared.bump(|m| m.dropped_bad_signature += 1);
@@ -966,6 +1133,33 @@ fn handle<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
         return;
     }
     shared.bump(|m| m.frames_received += 1);
+    if let Some(inbox) = &shared.scheduled_inbox {
+        let WireMessage::Original(signed) = msg else {
+            return;
+        };
+        if signed.envelope.to != Some(shared.id) {
+            return;
+        }
+        let from = signed.envelope.from;
+        let mut pending = shared
+            .scheduled_pending
+            .lock()
+            .expect("mesh mutex poisoned");
+        let count = pending.entry(from).or_default();
+        if *count >= SCHEDULED_PEER_INBOX_BOUND {
+            shared.bump(|m| m.dropped_inbox_full += 1);
+            return;
+        }
+        let received = ScheduledReceived {
+            received_at: received_at.expect("scheduled arrivals carry a timestamp"),
+            envelope: signed.envelope,
+        };
+        match inbox.try_send(received) {
+            Ok(()) => *count += 1,
+            Err(_) => shared.bump(|m| m.dropped_inbox_full += 1),
+        }
+        return;
+    }
     let deliver = |received: Received<M>| {
         if shared.inbox.try_send(received).is_err() {
             shared.bump(|m| m.dropped_inbox_full += 1);
@@ -1014,5 +1208,167 @@ fn handle<M: Clone + Encode + Decode + FrameBound + Send + 'static>(
         } => {
             deliver(Received::Echo { echoer, original });
         }
+    }
+}
+
+#[cfg(test)]
+mod scheduled_tests {
+    use super::*;
+    use crate::party::scheduled::ScheduledPayload;
+    use k256::ecdsa::SigningKey;
+    use ohm_ecdsa::transport::{Envelope, SignedEnvelope};
+    use ohm_ecdsa_remediation::broadcast::{Chain, SlotId};
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+
+    fn material(
+        ids: &[PartyId],
+    ) -> (
+        BTreeMap<PartyId, SecretKey>,
+        BTreeMap<PartyId, VerifyingKey>,
+        BTreeMap<PartyId, (Vec<u8>, Vec<u8>)>,
+        BTreeMap<PartyId, Vec<u8>>,
+    ) {
+        let mut rng = StdRng::seed_from_u64(0x5343484544554c45);
+        let mut keys = BTreeMap::new();
+        let mut registry = BTreeMap::new();
+        let mut own = BTreeMap::new();
+        let mut pinned = BTreeMap::new();
+        for &id in ids {
+            let key = SecretKey::random(&mut rng);
+            registry.insert(id, *SigningKey::from(&key).verifying_key());
+            keys.insert(id, key);
+            let names = vec![crate::tls::TLS_SERVER_NAME.to_string()];
+            let rcgen::CertifiedKey { cert, signing_key } =
+                rcgen::generate_simple_self_signed(names).unwrap();
+            let cert = cert.der().as_ref().to_vec();
+            own.insert(id, (cert.clone(), signing_key.serialize_der()));
+            pinned.insert(id, cert);
+        }
+        (keys, registry, own, pinned)
+    }
+
+    fn tls(
+        id: PartyId,
+        own: &BTreeMap<PartyId, (Vec<u8>, Vec<u8>)>,
+        pinned: &BTreeMap<PartyId, Vec<u8>>,
+    ) -> Arc<CommitteeTls> {
+        let (cert, key) = &own[&id];
+        Arc::new(CommitteeTls::from_der(id, cert.clone(), key.clone(), pinned.clone()).unwrap())
+    }
+
+    fn chain(key: &SecretKey, from: PartyId, payload: Vec<u8>) -> ScheduledPayload {
+        let slot = SlotId {
+            sid: [9; 32],
+            phase: Phase::KeyGen,
+            protocol_round: 1,
+            slot_id: 0,
+            designated_sender: from,
+        };
+        ScheduledPayload::Chain(Chain::initial(slot, payload, &SigningKey::from(key)).unwrap())
+    }
+
+    #[test]
+    fn scheduled_mode_rejects_echo_traffic_without_journaling() {
+        let (keys, registry, own, pinned) = material(&[1, 2]);
+        let (legacy_tx, legacy_rx) = std::sync::mpsc::sync_channel(8);
+        let (scheduled_tx, scheduled_rx) = std::sync::mpsc::sync_channel(8);
+        let node = Node::<ScheduledPayload>::bind_scheduled_tls(
+            1,
+            SocketAddr::from(([127, 0, 0, 1], 0)),
+            &keys[&1],
+            registry,
+            legacy_tx,
+            scheduled_tx,
+            tls(1, &own, &pinned),
+        )
+        .unwrap();
+        let signed = SignedEnvelope::sign(
+            Envelope::broadcast(
+                &[9; 32],
+                Phase::KeyGen,
+                1,
+                2,
+                chain(&keys[&2], 2, vec![1; 128]),
+            ),
+            &SigningKey::from(&keys[&2]),
+        );
+        handle(
+            WireMessage::Original(signed.clone()),
+            &node.shared,
+            Some(100),
+        );
+        let echo = WireMessage::echo(1, signed, &SigningKey::from(&keys[&1]));
+        handle(echo, &node.shared, Some(100));
+        assert!(scheduled_rx.try_recv().is_err());
+        assert!(legacy_rx.try_recv().is_err());
+        assert!(node.shared.journal.lock().unwrap().is_empty());
+        assert!(node.shared.echoed.lock().unwrap().is_empty());
+
+        let p2p = SignedEnvelope::sign(
+            Envelope::p2p(
+                &[9; 32],
+                Phase::KeyGen,
+                1,
+                2,
+                1,
+                chain(&keys[&2], 2, vec![2; 128]),
+            ),
+            &SigningKey::from(&keys[&2]),
+        );
+        handle(WireMessage::Original(p2p), &node.shared, Some(777));
+        let received = scheduled_rx.try_recv().unwrap();
+        assert_eq!(received.received_at, 777);
+        assert!(legacy_rx.try_recv().is_err());
+        node.shutdown();
+    }
+
+    #[test]
+    fn scheduled_sends_do_not_block_on_an_unread_peer() {
+        let (keys, registry, own, pinned) = material(&[1, 3]);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let peer_tls = tls(3, &own, &pinned);
+        let slow_peer = thread::spawn(move || {
+            let (tcp, _) = listener.accept().unwrap();
+            let (stream, peer) = peer_tls.server_handshake(tcp).unwrap();
+            assert_eq!(peer, 1);
+            thread::sleep(Duration::from_secs(2));
+            drop(stream);
+        });
+        let (legacy_tx, _) = std::sync::mpsc::sync_channel(1);
+        let (scheduled_tx, _) = std::sync::mpsc::sync_channel(128);
+        let node = Node::<ScheduledPayload>::bind_scheduled_tls(
+            1,
+            SocketAddr::from(([127, 0, 0, 1], 0)),
+            &keys[&1],
+            registry,
+            legacy_tx,
+            scheduled_tx,
+            tls(1, &own, &pinned),
+        )
+        .unwrap();
+        node.connect(&[(3, addr)]).unwrap();
+        let message = WireMessage::Original(SignedEnvelope::sign(
+            Envelope::p2p(
+                &[9; 32],
+                Phase::KeyGen,
+                1,
+                1,
+                3,
+                chain(&keys[&1], 1, vec![7; 1 << 20]),
+            ),
+            &SigningKey::from(&keys[&1]),
+        ));
+        let started = Instant::now();
+        for _ in 0..24 {
+            node.send_to(3, &message);
+        }
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "protocol caller blocked behind the slow peer"
+        );
+        node.shutdown();
+        slow_peer.join().unwrap();
     }
 }

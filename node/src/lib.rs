@@ -103,11 +103,13 @@
 //!
 //! * [`ScheduledMesh`] drives the remediation crate's strict per-node DKG,
 //!   34-round presign, and certified-sign state machines over real TCP;
-//! * every frame is a signed P2P [`ScheduledPayload`] envelope, so the legacy
-//!   echo acceptor is not invoked; outer envelope/slot consistency is checked
-//!   before chains or private inputs enter the protocol state machines;
-//! * the mesh supplies reconnection and an in-memory send journal, not an
-//!   fsynced distributed-state journal or production crash recovery.
+//! * every frame is a signed P2P [`ScheduledPayload`] envelope inside mandatory
+//!   committee-pinned mTLS; broadcast-form frames and echoes are rejected;
+//! * arrivals are timestamped at socket read on a monotonic anchored clock,
+//!   sends use bounded per-peer workers, and future/online queues have per-peer
+//!   quotas, so one slow peer cannot stall protocol processing or exhaust a
+//!   shared buffer;
+//! * there is no fsynced distributed-state journal or production crash recovery.
 //!
 //! H2 (network resilience — [`mesh`], [`party`]):
 //!

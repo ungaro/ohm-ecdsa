@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use k256::{AffinePoint, SecretKey};
 use ohm_ecdsa::presign::KeyShare;
 use ohm_ecdsa::{Params, PartyId, Phase};
 use ohm_ecdsa_node::scheduled::now_millis;
-use ohm_ecdsa_node::{ScheduledMesh, ScheduledPayload};
+use ohm_ecdsa_node::{CommitteeTls, ScheduledMesh, ScheduledPayload};
 use ohm_ecdsa_remediation::distributed::{DistributedDkgFault, DistributedDkgNode};
 use ohm_ecdsa_remediation::distributed_presign::DistributedPresignNode;
 use ohm_ecdsa_remediation::intent::{
@@ -46,16 +47,32 @@ fn committee(n: usize, t: usize) -> Committee {
         .collect::<BTreeMap<_, _>>();
     let root = compute_committee_root(&params.parties(), &registry).unwrap();
     let now = now_millis();
-    let dkg_config = SessionConfig::dkg(&params, root, now + 500, 20, 40, 20);
+    let dkg_config =
+        SessionConfig::dkg(&params, root, now + 2_000, 100, 200, 100).with_processing_slack();
+    let mut own_certs = BTreeMap::new();
+    let mut pinned = BTreeMap::new();
+    for id in params.parties() {
+        let names = vec![ohm_ecdsa_node::tls::TLS_SERVER_NAME.to_string()];
+        let rcgen::CertifiedKey { cert, signing_key } =
+            rcgen::generate_simple_self_signed(names).unwrap();
+        let cert = cert.der().as_ref().to_vec();
+        own_certs.insert(id, (cert.clone(), signing_key.serialize_der()));
+        pinned.insert(id, cert);
+    }
     let meshes = keys
         .iter()
         .enumerate()
         .map(|(index, key)| {
-            ScheduledMesh::bind(
-                index + 1,
+            let id = index + 1;
+            let (cert, tls_key) = &own_certs[&id];
+            let tls =
+                CommitteeTls::from_der(id, cert.clone(), tls_key.clone(), pinned.clone()).unwrap();
+            ScheduledMesh::bind_tls(
+                id,
                 SocketAddr::from(([127, 0, 0, 1], 0)),
                 key,
                 registry.clone(),
+                Arc::new(tls),
             )
             .unwrap()
         })
@@ -73,7 +90,7 @@ fn committee(n: usize, t: usize) -> Committee {
         registry,
         params,
         dkg_config,
-        presign_start: now + 3_000,
+        presign_start: now + 8_000,
     }
 }
 
@@ -119,10 +136,11 @@ fn scheduled_full_arc_runs_over_real_tcp() {
                 root,
                 PRESIGN_SLOT_COUNT,
                 presign_start,
-                20,
-                40,
-                20,
-            );
+                100,
+                200,
+                100,
+            )
+            .with_processing_slack();
             let certified = CertifiedNode::new(
                 index + 1,
                 params,
@@ -144,8 +162,9 @@ fn scheduled_full_arc_runs_over_real_tcp() {
             .unwrap();
             mesh.run_presign(&mut presign, &presign_config).unwrap();
             assert!(presign.digest().is_some());
+            let mut certified = presign.into_certified().unwrap();
 
-            let public = presign.certified().public_record(key_id(&x), 1).unwrap();
+            let public = certified.public_record(key_id(&x), 1).unwrap();
             let intent = SignIntent::new(
                 &x,
                 0,
@@ -161,12 +180,7 @@ fn scheduled_full_arc_runs_over_real_tcp() {
             let signed = (coordinator == index + 1)
                 .then(|| SignedIntent::sign(intent.clone(), &SigningKey::from(&secret)));
             let signature = mesh
-                .sign(
-                    presign.certified_mut(),
-                    &intent,
-                    signed,
-                    Duration::from_secs(5),
-                )
+                .sign(&mut certified, &intent, signed, Duration::from_secs(5))
                 .unwrap();
             mesh.shutdown();
             ArcOutput { x, signature }

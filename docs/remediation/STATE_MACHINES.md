@@ -300,8 +300,14 @@ receiver broadcast slots and signed private slots, then issues opaque completion
 capabilities. This is in-process reference evidence, not a production runtime.
 `remediation/src/distributed.rs` and `distributed_presign.rs` additionally execute
 strict per-node state machines, and `node/src/party/scheduled.rs` drives them over
-real TCP using signed P2P envelopes rather than the legacy echo acceptor. There is
-no fsynced distributed-state journal, and the legacy node remains unchanged.
+real TCP using signed P2P envelopes inside mandatory committee-pinned mTLS. The
+adapter rejects legacy broadcast/echo traffic, timestamps frames at socket read
+on a monotonic anchored clock, authenticates future payloads before buffering,
+uses bounded per-peer writer and mailbox quotas, and retains early online
+messages. Its configurations must apply `SessionConfig::with_processing_slack`,
+which reserves `Δ_prep` as additional `W` slack and rebinds the sid. Rejected
+chains are transport noise, not local protocol aborts. There is no fsynced
+distributed-state journal, and the legacy node remains unchanged.
 
 A successful presign completion is the only event permitted to execute:
 

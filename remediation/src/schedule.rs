@@ -143,6 +143,15 @@ impl SessionConfig {
         }
     }
 
+    /// Reserve the configured preparation bound as additional per-window local
+    /// processing slack for the real-TCP adapter. The changed `w` is hashed into
+    /// a fresh session id, so every party must apply the same transformation
+    /// before admission. In-process boundary tests retain the minimal `σ+d`.
+    pub fn with_processing_slack(mut self) -> Self {
+        self.w = self.w.saturating_add(self.delta_prep);
+        self
+    }
+
     pub fn validate(&self, params: &Params, now: u64) -> Result<()> {
         if self.protocol_version != 5 {
             return Err(RemediationError::Admission("unsupported protocol version"));

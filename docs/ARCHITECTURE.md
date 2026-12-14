@@ -126,8 +126,8 @@ or production deployment claim.
 
 ## 5. Verification artifacts
 
-- `cargo test --workspace`: **296 tests** at the documented revision — 123 core,
-  114 node, and 59 remediation. The core includes the F1–F8 blame matrix,
+- `cargo test --workspace`: **305 tests** at the documented revision — 123 core,
+  117 node, and 65 remediation. The core includes the F1–F8 blame matrix,
   property tests, deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.

@@ -118,8 +118,8 @@ A future status upgrade requires, in order:
 2. negative regression tests for the external attacks, value-versus-`⊥`
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
    split views. An executing in-process DKG/presign driver, strict per-node
-   message-driven DKG→presign→certified-sign state machines, 59 remediation tests,
-   and four real-TCP/buffering integration tests now exist, including
+   message-driven DKG→presign→certified-sign state machines, 65 remediation tests,
+   and seven real-TCP/buffering/adversarial integration tests now exist, including
    nonuniform and candidate-selective delivery, a
    3-of-5 relay-of-relay schedule, accept/reject boundary controls, signed-
    evidence complaint/framing controls, and the isolated H-4 token forgery/

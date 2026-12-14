@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use k256::ecdsa::signature::Signer;
 use k256::ecdsa::{SigningKey, VerifyingKey};
 use k256::elliptic_curve::sec1::ToEncodedPoint;
 use k256::{AffinePoint, ProjectivePoint, Scalar};
@@ -60,6 +61,25 @@ pub enum DistributedPresignFault {
     },
     EmptyTripleDeal {
         round: u32,
+    },
+    /// Break the commit→reveal binding in the named VSS reveal round.
+    BadReveal {
+        round: u32,
+    },
+    /// Break the triple product proof without changing its statement.
+    BadProductProof {
+        round: u32,
+    },
+    /// Send a correctly signed nonce point inconsistent with `A[k]`.
+    BadNoncePoint,
+    /// Send a signed non-canonical payload in rounds 20, 21, or 34.
+    MalformedOpening {
+        round: u32,
+    },
+    /// Corrupt only the complaint copy's signature, not the received original.
+    BadComplaintEvidenceSignature {
+        round: u32,
+        dealer: PartyId,
     },
 }
 
@@ -129,7 +149,7 @@ pub struct DistributedPresignNode {
     config: SessionConfig,
     x: AffinePoint,
     key: KeyShare,
-    certified: CertifiedNode,
+    certified: Option<CertifiedNode>,
     transport_key: SigningKey,
     registry: BTreeMap<PartyId, VerifyingKey>,
     rng: StdRng,
@@ -186,6 +206,11 @@ impl DistributedPresignNode {
             ));
         }
         let x = key.com.points[0].to_affine();
+        if x == AffinePoint::IDENTITY {
+            return Err(RemediationError::InvalidParams(
+                "presign key must not be the identity",
+            ));
+        }
         if config.x != Some(key_id(&x)) {
             return Err(RemediationError::Admission(
                 "presign configuration names another key",
@@ -200,7 +225,7 @@ impl DistributedPresignNode {
             config,
             x,
             key,
-            certified,
+            certified: Some(certified),
             transport_key,
             registry,
             rng,
@@ -245,11 +270,23 @@ impl DistributedPresignNode {
     }
 
     pub fn certified(&self) -> &CertifiedNode {
-        &self.certified
+        self.certified.as_ref().expect("certified node present")
     }
 
     pub fn certified_mut(&mut self) -> &mut CertifiedNode {
-        &mut self.certified
+        self.certified.as_mut().expect("certified node present")
+    }
+
+    /// End the offline object's lifetime and move out only the certified signer.
+    /// All intermediate triple, nonce, and key-share material is dropped here.
+    pub fn into_certified(mut self) -> Result<CertifiedNode> {
+        if self.digest.is_none() {
+            return Err(RemediationError::Protocol(
+                "cannot extract a signer before presign completion".into(),
+            ));
+        }
+        self.erase_offline_secrets();
+        Ok(self.certified.take().expect("certified node present"))
     }
 
     fn abort(phase: Phase, blamed: PartyId, detail: &str) -> RemediationError {
@@ -426,6 +463,7 @@ impl DistributedPresignNode {
                     }
                     .encode(),
                 );
+                self.apply_opening_fault(round);
                 Ok(Vec::new())
             }
             21 => {
@@ -437,17 +475,21 @@ impl DistributedPresignNode {
                     &self.required(self.epsilon, "epsilon")?,
                 );
                 self.pending_initial = Some(OfflinePayload::OpenShare(share).encode());
+                self.apply_opening_fault(round);
                 Ok(Vec::new())
             }
             22 => {
                 self.start_round(Phase::Presign)?;
                 let inverse = self.required(self.v_inverse, "v inverse")?;
-                self.pending_initial = Some(
-                    OfflinePayload::NoncePoint(
-                        ProjectivePoint::GENERATOR * (inverse * self.a_share()?),
-                    )
-                    .encode(),
-                );
+                let mut point = ProjectivePoint::GENERATOR * (inverse * self.a_share()?);
+                if self
+                    .faults
+                    .iter()
+                    .any(|fault| matches!(fault, DistributedPresignFault::BadNoncePoint))
+                {
+                    point += ProjectivePoint::GENERATOR;
+                }
+                self.pending_initial = Some(OfflinePayload::NoncePoint(point).encode());
                 Ok(Vec::new())
             }
             34 => {
@@ -460,11 +502,20 @@ impl DistributedPresignNode {
                     }
                     .encode(),
                 );
+                self.apply_opening_fault(round);
                 Ok(Vec::new())
             }
             _ => Err(RemediationError::Protocol(
                 "presign consumed its exact schedule".into(),
             )),
+        }
+    }
+
+    fn apply_opening_fault(&mut self, round: u32) {
+        if self.faults.iter().any(|fault| {
+            matches!(fault, DistributedPresignFault::MalformedOpening { round: r } if *r == round)
+        }) {
+            self.pending_initial = Some(vec![0xff]);
         }
     }
 
@@ -503,14 +554,18 @@ impl DistributedPresignNode {
         Ok(chain)
     }
 
+    /// Invalid or late input is dropped without changing the local protocol
+    /// outcome; only an honest slot's own decision can fail the round.
     pub fn receive_chain(&mut self, now: u64, chain: Chain) -> Result<Vec<Chain>> {
         let sender = chain.slot.designated_sender;
         let registry = self.registry.clone();
         let key = self.transport_key.clone();
-        self.broadcast_slots
-            .get_mut(&sender)
-            .ok_or(RemediationError::InvalidChain)?
+        let Some(slot) = self.broadcast_slots.get_mut(&sender) else {
+            return Ok(Vec::new());
+        };
+        Ok(slot
             .receive(now, chain, &registry, &key)
+            .unwrap_or_default())
     }
 
     pub fn receive_private(&mut self, now: u64, message: PrivateMessage) -> bool {
@@ -565,7 +620,8 @@ impl DistributedPresignNode {
                         }));
                     }
                     return Err(RemediationError::Protocol(format!(
-                        "broadcast slot for silent sender {sender} returned bottom"
+                        "broadcast slot for silent sender {sender} returned bottom in round {}",
+                        self.round
                     )));
                 }
             }
@@ -660,7 +716,12 @@ impl DistributedPresignNode {
             .active_vss
             .as_mut()
             .ok_or_else(|| RemediationError::Protocol("missing active VSS reveal state".into()))?;
-        let (reveal, shares) = active.instance.reveal();
+        let (mut reveal, shares) = active.instance.reveal();
+        if self.faults.iter().any(
+            |fault| matches!(fault, DistributedPresignFault::BadReveal { round: r } if *r == round),
+        ) {
+            reveal.com.points[0] += ProjectivePoint::GENERATOR;
+        }
         let mut private = Vec::with_capacity(self.params.n);
         for mut share in shares {
             let original = share.share;
@@ -738,6 +799,8 @@ impl DistributedPresignNode {
     fn accept_vss_reveal(&mut self, batch: &NodeBroadcast) -> Result<()> {
         let phase = self.active_vss_phase()?;
         let round = self.round;
+        let evidence_faults = self.faults.clone();
+        let evidence_key = self.transport_key.clone();
         let active = self
             .active_vss
             .as_mut()
@@ -806,9 +869,31 @@ impl DistributedPresignNode {
                 }
             }
         }
+        Self::apply_evidence_fault(&evidence_faults, &evidence_key, &mut complaints, round + 1);
         complaints.sort_by_key(|complaint| complaint.dealer);
         active.pending = Some(OfflinePayload::Complaints(complaints).encode());
         Ok(())
+    }
+
+    fn apply_evidence_fault(
+        faults: &[DistributedPresignFault],
+        transport_key: &SigningKey,
+        complaints: &mut [Complaint],
+        complaint_round: u32,
+    ) {
+        for complaint in complaints {
+            if faults.iter().any(|fault| {
+                matches!(
+                    fault,
+                    DistributedPresignFault::BadComplaintEvidenceSignature { round, dealer }
+                        if *round == complaint_round && *dealer == complaint.dealer
+                )
+            }) {
+                if let Some(message) = &mut complaint.evidence {
+                    message.signature = transport_key.sign(b"invalid complaint evidence");
+                }
+            }
+        }
     }
 
     fn complaint_sets(
@@ -1042,7 +1127,7 @@ impl DistributedPresignNode {
         }) {
             commitment.points.clear();
         }
-        let (x1, x2, proof) = dleq::prove(
+        let (x1, x2, mut proof) = dleq::prove(
             &sid,
             tags::TRIPLE_PRODUCT,
             &alpha_share,
@@ -1050,6 +1135,11 @@ impl DistributedPresignNode {
             &beta_eval,
             &mut self.rng,
         );
+        if self.faults.iter().any(|fault| {
+            matches!(fault, DistributedPresignFault::BadProductProof { round } if *round == self.round)
+        }) {
+            proof.z += Scalar::ONE;
+        }
         self.start_round(Phase::Triples)?;
         self.start_private(Phase::Triples)?;
         self.pending_initial = Some(
@@ -1120,6 +1210,8 @@ impl DistributedPresignNode {
     fn accept_triple_deal(&mut self, batch: &NodeBroadcast) -> Result<()> {
         let first = self.round == 9;
         let sid = self.triple_sid(first);
+        let evidence_faults = self.faults.clone();
+        let evidence_key = self.transport_key.clone();
         let active = self
             .active_triple
             .as_mut()
@@ -1200,6 +1292,12 @@ impl DistributedPresignNode {
                 }
             }
         }
+        Self::apply_evidence_fault(
+            &evidence_faults,
+            &evidence_key,
+            &mut complaints,
+            self.round + 1,
+        );
         complaints.sort_by_key(|complaint| complaint.dealer);
         active.pending = Some(OfflinePayload::Complaints(complaints).encode());
         Ok(())
@@ -1350,7 +1448,7 @@ impl DistributedPresignNode {
     }
 
     fn accept_delta(&mut self, batch: &NodeBroadcast) -> Result<()> {
-        let (delta_shares, epsilon_shares) = beaver_maps(batch)?;
+        let (delta_shares, epsilon_shares) = beaver_maps(batch, Phase::Presign)?;
         let u = self.u.as_ref().expect("u is prepared before delta");
         let a = self.a.as_ref().expect("a is prepared before delta");
         let (_, public) = self.triple1.as_ref().expect("triple one is prepared");
@@ -1369,7 +1467,7 @@ impl DistributedPresignNode {
     }
 
     fn accept_v(&mut self, batch: &NodeBroadcast) -> Result<()> {
-        let shares = scalar_maps(batch)?;
+        let shares = scalar_maps(batch, Phase::Presign)?;
         let (_, public) = self.triple1.as_ref().expect("triple one is prepared");
         let com = beaver_commitment(
             public,
@@ -1431,7 +1529,7 @@ impl DistributedPresignNode {
     }
 
     fn accept_z(&mut self, batch: &NodeBroadcast) -> Result<()> {
-        let (d2_shares, e2_shares) = beaver_maps(batch)?;
+        let (d2_shares, e2_shares) = beaver_maps(batch, Phase::Presign)?;
         let u = self.u.as_ref().expect("u is prepared before z");
         let (_, public) = self.triple2.as_ref().expect("triple two is prepared");
         let negative = -Scalar::ONE;
@@ -1456,18 +1554,35 @@ impl DistributedPresignNode {
             z_com,
         };
         let completion = PresignCompletion::new(self.config.clone(), self.x, record);
-        self.digest = Some(self.certified.complete_presign(completion)?);
+        self.digest = Some(self.certified_mut().complete_presign(completion)?);
+        // The certified node now owns the only signing-capable record. No
+        // intermediate nonce, Beaver, VSS, or long-term key scalar may remain
+        // in this longer-lived offline object while online signing proceeds.
+        self.erase_offline_secrets();
         Ok(())
+    }
+
+    fn erase_offline_secrets(&mut self) {
+        self.pending_initial.zeroize();
+        self.key.share.zeroize();
+        self.alpha1 = None;
+        self.beta1 = None;
+        self.triple1 = None;
+        self.u = None;
+        self.a = None;
+        self.alpha2 = None;
+        self.beta2 = None;
+        self.triple2 = None;
+        self.delta.zeroize();
+        self.epsilon.zeroize();
+        self.v_inverse.zeroize();
+        self.r.zeroize();
     }
 }
 
 impl Drop for DistributedPresignNode {
     fn drop(&mut self) {
-        self.pending_initial.zeroize();
-        self.delta.zeroize();
-        self.epsilon.zeroize();
-        self.v_inverse.zeroize();
-        self.r.zeroize();
+        self.erase_offline_secrets();
     }
 }
 
@@ -1483,8 +1598,17 @@ fn beaver_commitment(public: &TriplePublic, delta: &Scalar, epsilon: &Scalar) ->
         .add_const(&(*delta * *epsilon))
 }
 
+fn malformed_opening(phase: Phase, party: PartyId, detail: &str) -> RemediationError {
+    RemediationError::ProtocolAbort(IdentifiableAbort {
+        phase,
+        blamed: vec![party],
+        detail: detail.into(),
+    })
+}
+
 fn beaver_maps(
     batch: &NodeBroadcast,
+    phase: Phase,
 ) -> Result<(BTreeMap<PartyId, Scalar>, BTreeMap<PartyId, Scalar>)> {
     let mut first = BTreeMap::new();
     let mut second = BTreeMap::new();
@@ -1497,28 +1621,20 @@ fn beaver_maps(
                 first.insert(party, a);
                 second.insert(party, b);
             }
-            _ => {
-                return Err(RemediationError::Protocol(format!(
-                    "malformed Beaver opening from {party}"
-                )))
-            }
+            _ => return Err(malformed_opening(phase, party, "malformed Beaver opening")),
         }
     }
     Ok((first, second))
 }
 
-fn scalar_maps(batch: &NodeBroadcast) -> Result<BTreeMap<PartyId, Scalar>> {
+fn scalar_maps(batch: &NodeBroadcast, phase: Phase) -> Result<BTreeMap<PartyId, Scalar>> {
     let mut shares = BTreeMap::new();
     for (&party, bytes) in batch.values() {
         match decode_payload(bytes) {
             Some(OfflinePayload::OpenShare(share)) => {
                 shares.insert(party, share);
             }
-            _ => {
-                return Err(RemediationError::Protocol(format!(
-                    "malformed opening from {party}"
-                )))
-            }
+            _ => return Err(malformed_opening(phase, party, "malformed scalar opening")),
         }
     }
     Ok(shares)
@@ -1671,6 +1787,15 @@ mod tests {
         Ok(())
     }
 
+    fn assert_offline_secrets_erased(node: &DistributedPresignNode) {
+        assert_eq!(node.key.share, Scalar::ZERO);
+        assert!(node.alpha1.is_none() && node.beta1.is_none());
+        assert!(node.triple1.is_none() && node.triple2.is_none());
+        assert!(node.u.is_none() && node.a.is_none());
+        assert!(node.alpha2.is_none() && node.beta2.is_none());
+        assert_eq!(node.v_inverse, None);
+    }
+
     #[test]
     fn independent_nodes_complete_presign_and_certified_sign() {
         let mut fixture = make_fixture(3, 2, vec![Vec::new(); 3]);
@@ -1681,10 +1806,18 @@ mod tests {
             .iter()
             .all(|node| node.digest() == Some(digest)));
 
+        for node in &fixture.nodes {
+            assert_offline_secrets_erased(node);
+        }
         let public = fixture.nodes[0]
             .certified()
             .public_record(key_id(&fixture.x), 1)
             .unwrap();
+        let mut certified: Vec<_> = fixture
+            .nodes
+            .drain(..)
+            .map(|node| node.into_certified().unwrap())
+            .collect();
         let intent = SignIntent::new(
             &fixture.x,
             0,
@@ -1701,31 +1834,22 @@ mod tests {
             intent.clone(),
             &fixture.dkg_nodes[coordinator - 1].transport_signing_key(),
         );
-        let acks: Vec<_> = fixture
-            .nodes
+        let acks: Vec<_> = certified
             .iter_mut()
-            .map(|node| node.certified_mut().receive_intent(&signed, 0).unwrap())
+            .map(|node| node.receive_intent(&signed, 0).unwrap())
             .collect();
-        for node in &mut fixture.nodes {
+        for node in &mut certified {
             for ack in &acks {
-                node.certified_mut().receive_ack(&intent, ack.clone());
+                node.receive_ack(&intent, ack.clone());
             }
         }
-        let certificate = fixture.nodes[0]
-            .certified()
-            .certificate_for(&intent)
-            .unwrap();
-        let shares: Vec<_> = fixture.nodes[..2]
+        let certificate = certified[0].certificate_for(&intent).unwrap();
+        let shares: Vec<_> = certified[..2]
             .iter_mut()
-            .map(|node| {
-                node.certified_mut()
-                    .release(&intent, &certificate, 0, |_| true)
-                    .unwrap()
-            })
+            .map(|node| node.release(&intent, &certificate, 0, |_| true).unwrap())
             .collect();
-        for node in &fixture.nodes {
+        for node in &certified {
             let signature = node
-                .certified()
                 .verify_and_combine(&intent, &certificate, &shares)
                 .unwrap();
             assert!(!bool::from(signature.s().is_high()));
@@ -1747,6 +1871,22 @@ mod tests {
     fn presign_decisions_are_bound_to_their_node_and_round() {
         let mut fixture = make_fixture(3, 2, vec![Vec::new(); 3]);
         let batches = run_round(&mut fixture.nodes).unwrap();
+        let sender_key = fixture.dkg_nodes[2].transport_signing_key();
+        let mut bad = Chain::initial(
+            SlotId {
+                sid: fixture.config.sid(),
+                phase: Phase::Triples,
+                protocol_round: 1,
+                slot_id: 0,
+                designated_sender: 3,
+            },
+            b"invalid link".to_vec(),
+            &sender_key,
+        )
+        .unwrap();
+        bad.signatures[0] = sender_key.sign(b"not the chain link");
+        let now = fixture.config.origin(1).unwrap();
+        assert!(fixture.nodes[0].receive_chain(now, bad).unwrap().is_empty());
         assert!(fixture.nodes[1].accept_round(&batches[0]).is_err());
         fixture.nodes[0].accept_round(&batches[0]).unwrap();
         assert!(fixture.nodes[0].accept_round(&batches[0]).is_err());
@@ -1787,6 +1927,136 @@ mod tests {
                 !node.certified().has_live(key_id(&fixture.x), 1) && node.digest().is_none()
             }));
         }
+    }
+
+    #[test]
+    fn malformed_openings_and_nonce_points_blame_their_signers() {
+        for (fault, detail) in [
+            (
+                DistributedPresignFault::MalformedOpening { round: 20 },
+                "malformed Beaver opening",
+            ),
+            (
+                DistributedPresignFault::MalformedOpening { round: 21 },
+                "malformed scalar opening",
+            ),
+            (
+                DistributedPresignFault::BadNoncePoint,
+                "invalid nonce point R_j",
+            ),
+            (
+                DistributedPresignFault::MalformedOpening { round: 34 },
+                "malformed Beaver opening",
+            ),
+        ] {
+            let mut fixture = make_fixture(3, 2, vec![vec![fault], Vec::new(), Vec::new()]);
+            let error = drive_presign(&mut fixture.nodes).unwrap_err();
+            match error {
+                RemediationError::ProtocolAbort(abort) => {
+                    assert_eq!(abort.phase, Phase::Presign);
+                    assert_eq!(abort.blamed, vec![1]);
+                    assert_eq!(abort.detail, detail);
+                }
+                other => panic!("expected attributed opening failure, got {other:?}"),
+            }
+            assert!(fixture.nodes.iter().all(|node| node.digest().is_none()));
+        }
+    }
+
+    #[test]
+    fn reveal_binding_and_product_proofs_are_non_vacuous() {
+        for (fault, phase, detail) in [
+            (
+                DistributedPresignFault::BadReveal { round: 2 },
+                Phase::Triples,
+                "invalid reveal or commit binding",
+            ),
+            (
+                DistributedPresignFault::BadProductProof { round: 9 },
+                Phase::Triples,
+                "invalid DLEQ product proof",
+            ),
+            (
+                DistributedPresignFault::BadProductProof { round: 31 },
+                Phase::Triples,
+                "invalid DLEQ product proof",
+            ),
+        ] {
+            let mut fixture = make_fixture(3, 2, vec![vec![fault], Vec::new(), Vec::new()]);
+            let error = drive_presign(&mut fixture.nodes).unwrap_err();
+            match error {
+                RemediationError::ProtocolAbort(abort) => {
+                    assert_eq!(abort.phase, phase);
+                    assert_eq!(abort.blamed, vec![1]);
+                    assert_eq!(abort.detail, detail);
+                }
+                other => panic!("expected attributed verification failure, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_complaint_evidence_signature_cannot_blame_the_dealer() {
+        // Party 1's original really is bad, but party 2's complaint copy has an
+        // invalid signature. Only the valid public defense is usable; removing
+        // the evidence-signature check would incorrectly blame party 1 here.
+        let faults = vec![
+            vec![DistributedPresignFault::FramingPrivateShare { round: 2, to: 2 }],
+            vec![DistributedPresignFault::BadComplaintEvidenceSignature {
+                round: 3,
+                dealer: 1,
+            }],
+            Vec::new(),
+        ];
+        let mut fixture = make_fixture(3, 2, faults);
+        drive_presign(&mut fixture.nodes).unwrap();
+        assert!(fixture.nodes.iter().all(|node| node.digest().is_some()));
+    }
+
+    #[test]
+    fn identity_presign_key_is_rejected_before_admission() {
+        let (mut dkg_nodes, _, registry) = make_dkg_nodes(3, 2, vec![Vec::new(); 3]);
+        let mut keys = drive_dkg(&mut dkg_nodes).unwrap();
+        let params = Params::new(3, 2).unwrap();
+        // Admission uses the original valid X; the local key is then replaced
+        // by an identity-bearing one to exercise the node's own terminal check.
+        let x = keys[0].com.points[0].to_affine();
+        keys[0].com.points[0] = ProjectivePoint::IDENTITY;
+        let config = SessionConfig::presign(
+            &params,
+            key_id(&x),
+            0,
+            crate::schedule::IdRange::exact(1),
+            crate::intent::compute_committee_root(&params.parties(), &registry).unwrap(),
+            PRESIGN_SLOT_COUNT,
+            10_000,
+            2,
+            3,
+            4,
+        );
+        let certified = CertifiedNode::new(
+            1,
+            params,
+            params.parties(),
+            0,
+            dkg_nodes[0].transport_signing_key(),
+            registry,
+            100,
+        )
+        .unwrap();
+        assert!(matches!(
+            DistributedPresignNode::new(
+                config,
+                keys[0].clone(),
+                certified,
+                StdRng::seed_from_u64(99),
+                Vec::new(),
+                0,
+            ),
+            Err(RemediationError::InvalidParams(
+                "presign key must not be the identity"
+            ))
+        ));
     }
 
     #[test]

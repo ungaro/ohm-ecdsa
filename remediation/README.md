@@ -88,7 +88,8 @@ broken pre-review flows.
   missing/false complaints, H-2/H-4 evidence, one-shot stages, identity checks,
   and cross-node/round decision substitution.
 - The in-memory harness and `node/src/party/scheduled.rs` both drive this API.
-  The node crate supplies real TCP and in-memory reconnection, not durable state.
+  The node crate supplies real TCP inside mandatory committee-pinned mTLS,
+  not durable state.
 
 ### Strict per-node distributed presign and signing (`src/distributed_presign.rs`)
 
@@ -100,13 +101,16 @@ broken pre-review flows.
   bound to node and round. The delivery layer sees signed chains/private messages,
   never a raw presignature or another party's secret state.
 - A successful round 34 constructs the opaque `PresignCompletion` locally and
-  immediately consumes it through the same node's `CertifiedNode`. The existing
-  signed-intent → acknowledgement-certificate → permit-release → signed-share
-  path then produces and verifies the online signature at every node.
-- Six tests cover the independent 2-of-3 DKG→presign→certified-sign arc, a 3-of-5
+  immediately consumes it through the same node's `CertifiedNode`. Every VSS,
+  Beaver, nonce-inverse, and long-term key scalar is then erased from the offline
+  object; `into_certified` ends that object's lifetime before online signing.
+  The signed-intent → acknowledgement-certificate → permit-release → signed-share
+  path produces and verifies the online signature at every node.
+- Ten tests cover the independent 2-of-3 DKG→presign→certified-sign arc, a 3-of-5
   full presign schedule, missing triple inputs and false complaints, high-degree
-  and empty deals with no live provenance, H-2/H-4 triple evidence, and cross-node/
-  round decision substitution.
+  and empty deals with no live provenance, H-2/H-4 triple evidence, malformed
+  opening/nonce/product/reveal attribution, invalid evidence signatures, identity
+  rejection, secret erasure, and cross-node/round decision substitution.
 - This remains a message-driven reference with in-memory and real-TCP harnesses,
   not a durable journal, measured-preparation deployment, or Pedersen protocol.
 
@@ -145,8 +149,9 @@ broken pre-review flows.
 ### Isolated Pedersen primitives (`src/pedersen.rs`)
 
 - Fixed secp256k1 Pedersen CRS using k256's RFC-9380 hash-to-curve implementation;
-  callers cannot supply `h` or its discrete logarithm, and every challenge binds
-  the CRS digest and caller-supplied session/sharing context.
+  callers cannot supply `h` or its discrete logarithm, every challenge binds
+  the CRS digest and caller-supplied session/sharing context, and a byte-pinned
+  `h` test detects any CRS change caused by a library or derivation update.
 - Value/blind polynomial sharings, pair verification, homomorphic linear
   operations, exact-degree checked opening, and exponent interpolation for
   `OpenPower(Q)`. Secret pairs and polynomials have no `Debug` output; pairs erase
@@ -163,7 +168,7 @@ broken pre-review flows.
 
 ## Negative and mutation evidence
 
-The remediation suite currently has 59 tests (34 integration tests plus 25
+The remediation suite currently has 65 tests (34 integration tests plus 31
 internal unit tests) covering:
 
 - a non-vacuous scheduled DKG→presign→certified-sign full arc with a valid low-`s`
@@ -217,9 +222,10 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
 - **The legacy node remains unrepaired.** Protocol logic lives in this isolated
   crate; `node/src/party/scheduled.rs` is a separate real-TCP adapter. Legacy core/
   node signing and echo-broadcast paths are unchanged and prohibited by the freeze.
-- **TCP is loopback reference evidence.** The adapter uses signed P2P envelopes,
-  reconnection, and the mesh's in-memory send journal, not separate production
-  processes, an fsynced distributed-state journal, or a deployment CLI.
+- **TCP is loopback reference evidence.** The adapter requires committee-pinned
+  mTLS and signed P2P envelopes, rejects legacy echo traffic, timestamps arrivals
+  monotonically, and uses bounded per-peer send/receive queues. It is not a
+  separate-process deployment, an fsynced distributed-state journal, or a CLI.
 - **Reference durability only.** The permit and pre-send marker enforce process
   ordering, but there is no fsynced journal; crash persistence is not claimed.
 - **Preparation bounds are configured, not measured.** A deployment must measure

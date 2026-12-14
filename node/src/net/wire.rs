@@ -22,7 +22,7 @@ use std::io::{self, Read, Write};
 
 use k256::ecdsa::signature::{Signer, Verifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
-use ohm_ecdsa::transport::{Decode, Encode, SignedEnvelope};
+use ohm_ecdsa::transport::{Decode, Encode, Envelope, SignedEnvelope};
 use ohm_ecdsa::PartyId;
 
 /// Domain separation for echo signatures (the core's tags are
@@ -169,6 +169,15 @@ pub enum Received<M> {
         /// The verified broadcast being echoed.
         original: SignedEnvelope<M>,
     },
+}
+
+/// A scheduled P2P envelope timestamped immediately after its socket read.
+/// Verification and mailbox delay cannot change the arrival time used by the
+/// protocol's acceptance windows.
+#[derive(Clone, Debug)]
+pub struct ScheduledReceived<M> {
+    pub received_at: u64,
+    pub envelope: Envelope<M>,
 }
 
 impl<M: Encode> Encode for WireMessage<M> {

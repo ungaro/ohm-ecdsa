@@ -22,16 +22,21 @@ and OS processes.
 `src/party/scheduled.rs` exposes `ScheduledMesh`, a library-only adapter for the
 isolated revision-8 state machines in `ohm-ecdsa-remediation`. It runs the strict
 per-node DKG → 34-round presign → certified-sign arc over real TCP. Every message
-is a signed P2P envelope; Dolev–Strong relay chains and signed private inputs are
-checked against that envelope, and the legacy echo acceptor is not invoked.
-`ScheduledPayload` has bounded canonical codecs for chains, private messages,
-coordinator intents, acknowledgements, and certified signing shares.
+is a signed P2P envelope inside mandatory committee-pinned mTLS; broadcast-form
+frames and echoes are rejected, so the legacy echo acceptor cannot be reached.
+Dolev–Strong relay chains and signed private inputs are authenticated before
+buffering. Socket arrivals use a wall-anchored monotonic clock, sends run on
+bounded per-peer workers, and future/online queues have per-sender quotas. Early
+acknowledgements and signing shares are retained for their later stage.
+`ScheduledPayload` has bounded canonical codecs for every message family.
+Configurations passed to this adapter must use `SessionConfig::with_processing_slack`.
 
-This path uses the mesh's reconnection and in-memory send journal, but has no
-fsynced protocol-state journal, no durable distributed-state recovery, and no CLI
-or deployment claim. It does not modify or repair the legacy `PartyNode` drivers
-below. `node/tests/scheduled_mesh.rs` runs the full arc on loopback and reproduces
-H-2/H-4 evidence independently at every node.
+This path has no fsynced protocol-state journal, durable distributed-state
+recovery, CLI, or deployment claim. It does not modify or repair the legacy
+`PartyNode` drivers below. `node/tests/scheduled_mesh.rs` runs the full arc over
+loopback mTLS and reproduces H-2/H-4 evidence independently at every node;
+additional socket tests reject echo traffic and prove an unread peer cannot
+block the protocol caller.
 
 ## Legacy drivers (historical, unrepaired)
 
@@ -252,8 +257,8 @@ offending message + public commitments). Store rollback is *detected*
 `0600`; records at rest are AEAD-encrypted under a per-node storage key
 (env/file/KMS-command resolution); key material is `mlock`-pinned where
 the OS allows (fail-open with a loud warning otherwise); the core erases
-secrets with `zeroize` (compiler-fenced). The node crate has 114 tests; the
-full workspace has 296, including process-level tests that spawn real child
+secrets with `zeroize` (compiler-fenced). The node crate has 117 tests; the
+full workspace has 305, including process-level tests that spawn real child
 processes.
 
 **What this crate is NOT (yet).**
@@ -317,7 +322,7 @@ cargo test --workspace        # everything: core + node
 cargo test -p ohm-ecdsa-node  # node only
 ```
 
-296 tests workspace-wide (123 core + 114 node + 59 remediation): unit, thread-level integration
+305 tests workspace-wide (123 core + 117 node + 65 remediation): unit, thread-level integration
 (strict per-node key separation), and process-level suites that spawn real
 child processes —
 honest arcs, cheater identification in every phase, robust and restart

@@ -56,7 +56,7 @@ interchangeable:
 | Lean model | `formal/` | Kernel-checked algebra, explicit curve/subgroup results, abstract state machines | Computational ROM/AGM/EC-GGM reductions |
 | Rust→Lean extraction | `proofs/` | Functional formulas and branches for selected pure Rust kernels | Whole-session, whole-crate, `k256`-internal, network, storage, or compiled-code equivalence |
 | Rust tests and fuzzing | `tests/`, `node/tests/`, `fuzz/` | Behavioral corroboration, fault attribution, regression detection | Cryptographic proof obligations |
-| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines, signed complaint evidence, driver-bound H-4 tokens, Pedersen/`OpenPower`/product-proof primitives, strict per-node scheduled DKG→presign→certified-sign plus real-TCP integration, and 59 remediation tests | Pedersen protocol drivers, durable distributed state, or production security |
+| Remediation reference | `remediation/` | Isolated certified-signing/scheduled-broadcast state machines, signed complaint evidence, driver-bound H-4 tokens, Pedersen/`OpenPower`/product-proof primitives, strict per-node scheduled DKG→presign→certified-sign plus real-TCP integration, and 65 remediation tests | Pedersen protocol drivers, durable distributed state, or production security |
 | Sage probe | `analysis/` | Small-scale empirical evidence about G1 and a positive control | A proof at secp256k1 scale |
 | EVM/frontend demos | `demo-evm/`, `frontend/` | End-to-end interoperability and interactive explanation | Mainnet readiness or protocol security |
 

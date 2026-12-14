@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use k256::ecdsa::signature::Signer;
 use k256::ecdsa::{SigningKey, VerifyingKey};
 use k256::{ProjectivePoint, Scalar};
 use ohm_ecdsa::dkg::{DkgBcast1, DkgBcast2, DkgInstance, DkgP2P};
@@ -46,6 +47,12 @@ pub enum DistributedDkgFault {
     FalseComplaint {
         dealer: PartyId,
         withhold_evidence: bool,
+    },
+    /// Break the commit→reveal binding while retaining the original shares.
+    BadReveal,
+    /// Corrupt only the complaint copy's signature, not the received original.
+    BadComplaintEvidenceSignature {
+        dealer: PartyId,
     },
 }
 
@@ -308,14 +315,18 @@ impl DistributedDkgNode {
     }
 
     /// Process one incoming chain and return this node's immediate relays.
+    /// Unknown, malformed, premature, and late chains are transport noise with
+    /// no state-machine effect; they never abort an honest receiver.
     pub fn receive_chain(&mut self, now: u64, chain: Chain) -> Result<Vec<Chain>> {
         let sender = chain.slot.designated_sender;
         let transport_key = self.transport_key.clone();
         let registry = self.registry.clone();
-        self.broadcast_slots
-            .get_mut(&sender)
-            .ok_or(RemediationError::InvalidChain)?
+        let Some(slot) = self.broadcast_slots.get_mut(&sender) else {
+            return Ok(Vec::new());
+        };
+        Ok(slot
             .receive(now, chain, &registry, &transport_key)
+            .unwrap_or_default())
     }
 
     /// Accept an authentic private input for the current reveal round. Invalid,
@@ -435,11 +446,18 @@ impl DistributedDkgNode {
                 "reveal prepared outside the commit-accepted state".into(),
             ));
         }
-        let (reveal, shares) = self
+        let (mut reveal, shares) = self
             .instance
             .as_ref()
             .ok_or_else(|| RemediationError::Protocol("missing local DKG instance".into()))?
             .reveal();
+        if self
+            .faults
+            .iter()
+            .any(|fault| matches!(fault, DistributedDkgFault::BadReveal))
+        {
+            reveal.com.points[0] += ProjectivePoint::GENERATOR;
+        }
         let mut private = Vec::with_capacity(self.params.n);
         for mut share in shares {
             let original = share.share;
@@ -550,6 +568,19 @@ impl DistributedDkgNode {
                         dealer,
                         evidence: if *withhold_evidence { None } else { evidence },
                     });
+                }
+            }
+        }
+        for complaint in &mut complaints {
+            if self.faults.iter().any(|fault| {
+                matches!(
+                    fault,
+                    DistributedDkgFault::BadComplaintEvidenceSignature { dealer }
+                        if *dealer == complaint.dealer
+                )
+            }) {
+                if let Some(message) = &mut complaint.evidence {
+                    message.signature = self.transport_key.sign(b"invalid complaint evidence");
                 }
             }
         }
@@ -923,6 +954,84 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn bad_reveal_binding_and_invalid_evidence_signature_are_non_vacuous() {
+        let (mut nodes, _, _) = make_nodes(
+            3,
+            2,
+            vec![vec![DistributedDkgFault::BadReveal], Vec::new(), Vec::new()],
+        );
+        match drive(&mut nodes).unwrap_err() {
+            RemediationError::ProtocolAbort(abort) => {
+                assert_eq!(abort.phase, Phase::KeyGen);
+                assert_eq!(abort.blamed, vec![1]);
+                assert_eq!(abort.detail, "invalid reveal or commit binding");
+            }
+            other => panic!("expected reveal-binding abort, got {other:?}"),
+        }
+
+        let faults = vec![
+            vec![DistributedDkgFault::FramingPrivateShare { to: 2 }],
+            vec![DistributedDkgFault::BadComplaintEvidenceSignature { dealer: 1 }],
+            Vec::new(),
+        ];
+        let (mut nodes, _, _) = make_nodes(3, 2, faults);
+        let outputs = drive(&mut nodes).unwrap();
+        assert_valid_outputs(&outputs);
+    }
+
+    #[test]
+    fn identity_joint_key_is_refused_at_the_terminal_check() {
+        let (mut nodes, _, _) = make_nodes(3, 2, vec![Vec::new(); 3]);
+        let initial = nodes
+            .iter_mut()
+            .map(|node| node.prepare_commit())
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        let batches = run_round(&mut nodes, initial, Vec::new()).unwrap();
+        for (node, batch) in nodes.iter_mut().zip(batches.iter()) {
+            node.accept_commit(batch).unwrap();
+        }
+        let prepared = nodes
+            .iter_mut()
+            .map(|node| node.prepare_reveal())
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        let initial = prepared.iter().map(|(reveal, _)| reveal.clone()).collect();
+        let private = prepared
+            .into_iter()
+            .flat_map(|(_, messages)| messages)
+            .collect();
+        let batches = run_round(&mut nodes, initial, private).unwrap();
+        let complaints = nodes
+            .iter_mut()
+            .zip(batches.iter())
+            .map(|(node, batch)| node.accept_reveal(batch))
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        let batches = run_round(&mut nodes, complaints, Vec::new()).unwrap();
+        let defenses = nodes
+            .iter_mut()
+            .zip(batches.iter())
+            .map(|(node, batch)| node.accept_complaints(batch))
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        let batches = run_round(&mut nodes, defenses, Vec::new()).unwrap();
+        for node in &mut nodes {
+            for dealer in 1..=3 {
+                node.reveals.get_mut(&dealer).unwrap().com.points[0] = ProjectivePoint::IDENTITY;
+                node.received_shares.insert(dealer, Scalar::ZERO);
+            }
+        }
+        for (node, batch) in nodes.iter_mut().zip(batches.iter()) {
+            assert!(matches!(
+                node.accept_defenses(batch),
+                Err(RemediationError::Protocol(detail))
+                    if detail == "joint key is the identity; ceremony failed permanently"
+            ));
+        }
+    }
+
+    #[test]
     fn correct_defense_cannot_reframe_a_bad_signed_original() {
         let faults = vec![
             vec![DistributedDkgFault::FramingPrivateShare { to: 2 }],
@@ -963,6 +1072,24 @@ pub(crate) mod tests {
         assert!(nodes[0].prepare_reveal().is_err());
         nodes[0].initial_chain(commit.clone()).unwrap();
         assert!(nodes[0].initial_chain(commit).is_err());
+
+        let now = nodes[0].config.origin(1).unwrap();
+        let sender_key = nodes[2].transport_signing_key();
+        let mut bad = Chain::initial(
+            SlotId {
+                sid: nodes[0].config.sid(),
+                phase: Phase::KeyGen,
+                protocol_round: 1,
+                slot_id: 0,
+                designated_sender: 3,
+            },
+            b"invalid link".to_vec(),
+            &sender_key,
+        )
+        .unwrap();
+        bad.signatures[0] = sender_key.sign(b"not the chain link");
+        assert!(nodes[0].receive_chain(now, bad).unwrap().is_empty());
+        assert_eq!(nodes[0].broadcast_slots[&3].retained_count(), 0);
     }
 
     #[test]
