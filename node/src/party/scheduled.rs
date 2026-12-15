@@ -33,6 +33,7 @@ use ohm_ecdsa_remediation::{RemediationError, Result};
 use crate::net::mesh::Node as MeshNode;
 use crate::net::tls::CommitteeTls;
 use crate::net::wire::{FrameBound, ScheduledReceived, WireMessage};
+use crate::store::scheduled::{DurableCertifiedNode, DurablePresignNode};
 
 const MAX_INNER_PAYLOAD: u64 = 1 << 20;
 const MAX_FUTURE_PER_PEER: usize = 16;
@@ -123,6 +124,109 @@ impl FrameBound for ScheduledPayload {
 
     fn family_max(n: usize) -> u64 {
         MAX_INNER_PAYLOAD + 4096 + 80 * n as u64
+    }
+}
+
+/// Online signing methods required by [`ScheduledMesh::sign`]. The durable
+/// implementation journals acknowledgement and release before returning them.
+pub trait ScheduledSigner {
+    fn committee(&self) -> &[PartyId];
+    fn registry(&self) -> &BTreeMap<PartyId, VerifyingKey>;
+    fn receive_intent(&mut self, intent: &SignedIntent, now: u64) -> Result<Option<SignedAck>>;
+    fn receive_ack(&mut self, intent: &SignIntent, ack: SignedAck) -> bool;
+    fn certificate_for(&self, intent: &SignIntent) -> Option<Certificate>;
+    fn release(
+        &mut self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        now: u64,
+    ) -> Result<CertifiedShare>;
+    fn verify_and_combine(
+        &self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        shares: &[CertifiedShare],
+    ) -> Result<Signature>;
+}
+
+impl ScheduledSigner for CertifiedNode {
+    fn committee(&self) -> &[PartyId] {
+        CertifiedNode::committee(self)
+    }
+
+    fn registry(&self) -> &BTreeMap<PartyId, VerifyingKey> {
+        CertifiedNode::registry(self)
+    }
+
+    fn receive_intent(&mut self, intent: &SignedIntent, now: u64) -> Result<Option<SignedAck>> {
+        Ok(CertifiedNode::receive_intent(self, intent, now))
+    }
+
+    fn receive_ack(&mut self, intent: &SignIntent, ack: SignedAck) -> bool {
+        CertifiedNode::receive_ack(self, intent, ack)
+    }
+
+    fn certificate_for(&self, intent: &SignIntent) -> Option<Certificate> {
+        CertifiedNode::certificate_for(self, intent)
+    }
+
+    fn release(
+        &mut self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        now: u64,
+    ) -> Result<CertifiedShare> {
+        CertifiedNode::release(self, intent, certificate, now, |_| true)
+    }
+
+    fn verify_and_combine(
+        &self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        shares: &[CertifiedShare],
+    ) -> Result<Signature> {
+        CertifiedNode::verify_and_combine(self, intent, certificate, shares)
+    }
+}
+
+impl ScheduledSigner for DurableCertifiedNode {
+    fn committee(&self) -> &[PartyId] {
+        self.certified().committee()
+    }
+
+    fn registry(&self) -> &BTreeMap<PartyId, VerifyingKey> {
+        self.certified().registry()
+    }
+
+    fn receive_intent(&mut self, intent: &SignedIntent, now: u64) -> Result<Option<SignedAck>> {
+        DurableCertifiedNode::receive_intent(self, intent, now)
+    }
+
+    fn receive_ack(&mut self, intent: &SignIntent, ack: SignedAck) -> bool {
+        self.certified_mut().receive_ack(intent, ack)
+    }
+
+    fn certificate_for(&self, intent: &SignIntent) -> Option<Certificate> {
+        self.certified().certificate_for(intent)
+    }
+
+    fn release(
+        &mut self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        now: u64,
+    ) -> Result<CertifiedShare> {
+        DurableCertifiedNode::release(self, intent, certificate, now, |_| true)
+    }
+
+    fn verify_and_combine(
+        &self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        shares: &[CertifiedShare],
+    ) -> Result<Signature> {
+        self.certified()
+            .verify_and_combine(intent, certificate, shares)
     }
 }
 
@@ -325,13 +429,33 @@ impl ScheduledMesh {
         result
     }
 
+    /// Execute presign with durable id reservation and public completion history.
+    pub fn run_presign_durable(
+        &self,
+        node: &mut DurablePresignNode,
+        config: &SessionConfig,
+    ) -> Result<()> {
+        validate_mesh_timing(config)?;
+        let result = (|| {
+            while node.round() <= PRESIGN_SLOT_COUNT {
+                let private = node.prepare_round()?;
+                let chain = node.initial_chain()?;
+                let batch = exchange_round(self, node, config, chain, private)?;
+                node.accept_round(&batch)?;
+            }
+            Ok(())
+        })();
+        self.mesh.retire_session(&config.sid());
+        result
+    }
+
     /// Run coordinator-signed intent distribution, asynchronous certificate
     /// formation, permit release, and verified share combination over TCP.
     /// The coordinator passes `Some(signed_intent)`; every other party passes
     /// `None` and receives the same intent from its inbox.
-    pub fn sign(
+    pub fn sign<S: ScheduledSigner>(
         &self,
-        certified: &mut CertifiedNode,
+        certified: &mut S,
         intent: &SignIntent,
         signed_intent: Option<SignedIntent>,
         timeout: Duration,
@@ -354,7 +478,7 @@ impl ScheduledMesh {
                 None => receive_intent(self, certified, intent, timeout, &mut pending)?,
             };
             let ack = certified
-                .receive_intent(&signed, self.now())
+                .receive_intent(&signed, self.now())?
                 .ok_or(RemediationError::InvalidIntent)?;
             for peer in self.peers() {
                 self.send(
@@ -367,7 +491,7 @@ impl ScheduledMesh {
             }
             let certificate = collect_certificate(self, certified, intent, timeout, &mut pending)?;
             let own_share = if intent.eligible_signers.contains(&self.id) {
-                let share = certified.release(intent, &certificate, self.now(), |_| true)?;
+                let share = certified.release(intent, &certificate, self.now())?;
                 for peer in self.peers() {
                     self.send(
                         peer,
@@ -433,6 +557,20 @@ impl MeshRoundNode for DistributedPresignNode {
 
     fn decide_broadcast(&mut self) -> Result<NodeBroadcast> {
         DistributedPresignNode::decide_broadcast(self)
+    }
+}
+
+impl MeshRoundNode for DurablePresignNode {
+    fn receive_chain(&mut self, now: u64, chain: Chain) -> Result<Vec<Chain>> {
+        DurablePresignNode::receive_chain(self, now, chain)
+    }
+
+    fn receive_private(&mut self, now: u64, message: PrivateMessage) -> bool {
+        DurablePresignNode::receive_private(self, now, message)
+    }
+
+    fn decide_broadcast(&mut self) -> Result<NodeBroadcast> {
+        DurablePresignNode::decide_broadcast(self)
     }
 }
 
@@ -623,9 +761,9 @@ fn poll_online(
     Ok(None)
 }
 
-fn receive_intent(
+fn receive_intent<S: ScheduledSigner>(
     mesh: &ScheduledMesh,
-    certified: &CertifiedNode,
+    certified: &S,
     expected: &SignIntent,
     timeout: Duration,
     pending: &mut OnlinePending,
@@ -652,9 +790,9 @@ fn receive_intent(
     })
 }
 
-fn collect_certificate(
+fn collect_certificate<S: ScheduledSigner>(
     mesh: &ScheduledMesh,
-    certified: &mut CertifiedNode,
+    certified: &mut S,
     intent: &SignIntent,
     timeout: Duration,
     pending: &mut OnlinePending,
@@ -684,9 +822,9 @@ fn collect_certificate(
     })
 }
 
-fn collect_signature(
+fn collect_signature<S: ScheduledSigner>(
     mesh: &ScheduledMesh,
-    certified: &CertifiedNode,
+    certified: &S,
     intent: &SignIntent,
     certificate: &Certificate,
     own_share: Option<CertifiedShare>,

@@ -119,12 +119,14 @@ A future status upgrade requires, in order:
    schedules, T-1 clock-skew boundaries, long-presign jitter, and recorded P4
    split views. An executing in-process DKG/presign driver, strict per-node
    message-driven DKG→presign→certified-sign state machines, 65 remediation tests,
-   and seven real-TCP/buffering/adversarial integration tests now exist, including
+   and eight real-TCP/buffering/adversarial integration tests now exist, including
    nonuniform and candidate-selective delivery, a
    3-of-5 relay-of-relay schedule, accept/reject boundary controls, signed-
    evidence complaint/framing controls, and the isolated H-4 token forgery/
-   mutation matrix, but do not cover the complete matrix or repair the legacy
-   node;
+   mutation matrix. The node also has a durable full arc and three public-state
+   journal crash/fail-before-send/reservation tests; secret records and mid-round
+   recovery remain memory-only. These tests do not cover the complete matrix or
+   repair the legacy node;
 3. a new proof of the unique-signing-polynomial and consumption invariants,
    with running-machine rollback excluded or handled by external monotonic
    state, and with offline timing retained as a key-safety assumption unless a

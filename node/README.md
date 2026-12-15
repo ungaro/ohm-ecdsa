@@ -31,12 +31,19 @@ acknowledgements and signing shares are retained for their later stage.
 `ScheduledPayload` has bounded canonical codecs for every message family.
 Configurations passed to this adapter must use `SessionConfig::with_processing_slack`.
 
-This path has no fsynced protocol-state journal, durable distributed-state
-recovery, CLI, or deployment claim. It does not modify or repair the legacy
-`PartyNode` drivers below. `node/tests/scheduled_mesh.rs` runs the full arc over
-loopback mTLS and reproduces H-2/H-4 evidence independently at every node;
-additional socket tests reject echo traffic and prove an unread peer cannot
-block the protocol caller.
+`store/scheduled.rs` provides an fsynced, hash-chained public snapshot journal
+for id reservations, completion commitments, acknowledgement/burn choices, and
+pre-send release markers. Torn final frames heal to the last valid snapshot;
+malformed complete frames fail closed. Secret presignatures and partial offline
+state remain memory-only, so restart never restores signing eligibility and
+mid-round recovery is not claimed. A whole-directory rollback to an older
+self-consistent journal remains undetectable without external state.
+
+This path has no CLI or deployment claim and does not modify or repair the legacy
+`PartyNode` drivers below. `node/tests/scheduled_mesh.rs` runs ordinary and
+durable full arcs over loopback mTLS and reproduces H-2/H-4 evidence independently
+at every node; additional socket tests reject echo traffic and prove an unread
+peer cannot block the protocol caller.
 
 ## Legacy drivers (historical, unrepaired)
 
@@ -257,8 +264,8 @@ offending message + public commitments). Store rollback is *detected*
 `0600`; records at rest are AEAD-encrypted under a per-node storage key
 (env/file/KMS-command resolution); key material is `mlock`-pinned where
 the OS allows (fail-open with a loud warning otherwise); the core erases
-secrets with `zeroize` (compiler-fenced). The node crate has 117 tests; the
-full workspace has 305, including process-level tests that spawn real child
+secrets with `zeroize` (compiler-fenced). The node crate has 121 tests; the
+full workspace has 309, including process-level tests that spawn real child
 processes.
 
 **What this crate is NOT (yet).**
@@ -322,7 +329,7 @@ cargo test --workspace        # everything: core + node
 cargo test -p ohm-ecdsa-node  # node only
 ```
 
-305 tests workspace-wide (123 core + 117 node + 65 remediation): unit, thread-level integration
+309 tests workspace-wide (123 core + 121 node + 65 remediation): unit, thread-level integration
 (strict per-node key separation), and process-level suites that spawn real
 child processes —
 honest arcs, cheater identification in every phase, robust and restart

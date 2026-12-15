@@ -29,7 +29,7 @@ rustup toolchain install nightly    # one-time
   `Envelope<DkgMessage>`, `SignedEnvelope<DkgMessage>`, both core-envelope and
   scheduled-driver H-4 tokens, Pedersen share/commitment/`PowerShare`/
   `ProductProof` decoders, and scheduled `Chain`/`PrivateMessage`/signed-intent/
-  acknowledgement/certified-share decoders, plus `ScheduledPayload` and its
+  acknowledgement/certified-share/public-persistent-snapshot decoders, plus `ScheduledPayload` and its
   `Envelope`/`SignedEnvelope`/`WireMessage` outer mesh encodings) fed with the
   input AND every prefix of it (split points at every byte offset).
 
@@ -73,7 +73,8 @@ Rust; the archived run did **not** cover these decoders either. The scheduled
 `Chain`/`PrivateMessage`/signed-intent/acknowledgement/certified-share decoders
 were also added on 2026-12-13 and compile-checked, but are outside that archived run.
 The `ScheduledPayload` and outer mesh envelope encodings are likewise compile-checked
-but not covered by the archived run.
+but not covered by the archived run. `PersistentSnapshot` was added on 2026-12-14
+and is also compile-checked but outside that archived run.
 
 * **Panics / OOB / roundtrip violations: none found.**
 * One issue found BY INSPECTION while preparing the harness and fixed:

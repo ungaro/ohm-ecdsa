@@ -29,7 +29,7 @@ use zeroize::Zeroize;
 use crate::broadcast::{BroadcastOutcome, Chain, DolevStrongSlot, SlotId};
 use crate::distributed::NodeBroadcast;
 use crate::evidence::ScheduledDealtShareBlameToken;
-use crate::intent::{key_id, CertifiedNode, Digest};
+use crate::intent::{key_id, CertifiedNode, Digest, PersistentEvent, PersistentSnapshot};
 use crate::offline::{decode_payload, Complaint, OfflinePayload, PresignCompletion, TripleDeal};
 use crate::schedule::{
     PrivateMessage, PrivateSlot, SessionConfig, SessionKind, PRESIGN_SLOT_COUNT,
@@ -185,10 +185,23 @@ impl DistributedPresignNode {
     pub fn new(
         config: SessionConfig,
         key: KeyShare,
+        certified: CertifiedNode,
+        rng: StdRng,
+        faults: Vec<DistributedPresignFault>,
+        now: u64,
+    ) -> Result<Self> {
+        Self::new_with_persistence(config, key, certified, rng, faults, now, |_, _| Ok(()))
+    }
+
+    /// Persist admission before any offline secret is prepared.
+    pub fn new_with_persistence(
+        config: SessionConfig,
+        key: KeyShare,
         mut certified: CertifiedNode,
         rng: StdRng,
         faults: Vec<DistributedPresignFault>,
         now: u64,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
     ) -> Result<Self> {
         if config.session_kind != SessionKind::Presign
             || config.slot_count != PRESIGN_SLOT_COUNT
@@ -216,7 +229,7 @@ impl DistributedPresignNode {
                 "presign configuration names another key",
             ));
         }
-        certified.admit_session(config.clone(), now)?;
+        certified.admit_session_with_persistence(config.clone(), now, &mut persist)?;
         let transport_key = certified.transport_signing_key();
         let registry = certified.registry().clone();
         Ok(Self {
@@ -636,6 +649,15 @@ impl DistributedPresignNode {
 
     /// Accept this node's own decision and advance exactly one round.
     pub fn accept_round(&mut self, batch: &NodeBroadcast) -> Result<()> {
+        self.accept_round_with_persistence(batch, |_, _| Ok(()))
+    }
+
+    /// Persist the public completion binding before reporting round 34 success.
+    pub fn accept_round_with_persistence(
+        &mut self,
+        batch: &NodeBroadcast,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<()> {
         if !self.prepared
             || !batch.is_for(self.id, self.round)
             || batch.values().len() != self.params.n
@@ -655,7 +677,7 @@ impl DistributedPresignNode {
             20 => self.accept_delta(batch),
             21 => self.accept_v(batch),
             22 => self.accept_nonce(batch),
-            34 => self.accept_z(batch),
+            34 => self.accept_z_with_persistence(batch, &mut persist),
             _ => Err(RemediationError::Protocol("invalid presign round".into())),
         }?;
         self.prepared = false;
@@ -1528,7 +1550,11 @@ impl DistributedPresignNode {
         Ok(())
     }
 
-    fn accept_z(&mut self, batch: &NodeBroadcast) -> Result<()> {
+    fn accept_z_with_persistence(
+        &mut self,
+        batch: &NodeBroadcast,
+        persist: &mut impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<()> {
         let (d2_shares, e2_shares) = beaver_maps(batch, Phase::Presign)?;
         let u = self.u.as_ref().expect("u is prepared before z");
         let (_, public) = self.triple2.as_ref().expect("triple two is prepared");
@@ -1554,7 +1580,10 @@ impl DistributedPresignNode {
             z_com,
         };
         let completion = PresignCompletion::new(self.config.clone(), self.x, record);
-        self.digest = Some(self.certified_mut().complete_presign(completion)?);
+        self.digest = Some(
+            self.certified_mut()
+                .complete_presign_with_persistence(completion, persist)?,
+        );
         // The certified node now owns the only signing-capable record. No
         // intermediate nonce, Beaver, VSS, or long-term key scalar may remain
         // in this longer-lived offline object while online signing proceeds.

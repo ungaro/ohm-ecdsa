@@ -35,7 +35,10 @@ scheduled DKG→presign→certified-sign state machines (own key/RNG/inbox/stage
 all-party secret driver). `node/src/party/scheduled.rs` drives them over real TCP
 using signed P2P envelopes inside mandatory committee-pinned mTLS, rejects legacy
 echo traffic, uses monotonic socket-arrival timestamps and bounded per-peer
-writer/mailbox queues; durable distributed state is still absent. `docs/remediation/H4.md` and
+writer/mailbox queues. `node/src/store/scheduled.rs` adds an fsynced public-state
+snapshot journal for id reservations, completions, acknowledgement/burn choices,
+and pre-send release markers; secret records and mid-round recovery remain
+memory-only. `docs/remediation/H4.md` and
 `remediation/src/evidence.rs` add H-4 candidates with no detached commitment:
 a core-envelope token and a scheduled token using the driver's actual reveal
 `Chain` plus signed `PrivateMessage`, bound by config/sid/phase/round/
@@ -260,14 +263,17 @@ reference profile with `-p ohm-ecdsa-remediation`.
   rejection, offline-secret erasure, and node/round-bound decisions. See
   `remediation/README.md` for the non-mesh/persistence model and remaining
   mutation-coverage boundaries.
-- `cargo test -p ohm-ecdsa-node` — 117 tests: 7 scheduled-remediation TCP tests
+- `cargo test -p ohm-ecdsa-node` — 121 tests: 8 scheduled-remediation TCP tests
   (four unit tests covering future/stale chains, per-peer buffer caps, rejected-
   chain non-abort, online out-of-order retention, echo/journal rejection, arrival
-  timestamps, and nonblocking slow-peer sends, plus 3 integration tests) in
+  timestamps, and nonblocking slow-peer sends, plus 4 integration tests) in
   `node/tests/scheduled_mesh.rs` (real loopback mTLS DKG→34-round
-  presign→certified-sign with low-s verification at every node, the H-2/H-4
+  presign→certified-sign with low-s verification at every node, the durable
+  full arc with release history but no restored live records, the H-2/H-4
   bad-original/correct-defense attack producing the same offline-verifying
-  evidence at every node, and the bounded payload family), plus 3 M1 tests in
+  evidence at every node, and the bounded payload family), plus 3 scheduled-store
+  unit tests (torn-tail healing, hash-tamper rejection, acknowledgement/release
+  failure before messages, and id reservation/restore controls), plus 3 M1 tests in
   `node/tests/mesh_keygen.rs` (3 nodes on localhost ephemeral ports:
   keygen over `MeshTransport` reconstructs the joint key, a cheating
   dealer is blamed with a verifying `BlameToken`, forged/unknown-sender/
@@ -532,7 +538,8 @@ slot primitives, `offline.rs` executing reference DKG/presign, `pedersen.rs`
 isolated C-3/H-3 VSS/`OpenPower`/product-proof primitives, `distributed.rs`
 strict per-node scheduled DKG, `distributed_presign.rs` independent 34-round
 presign/certified-sign nodes, and `evidence.rs` the isolated signed-reveal H-4 token).
-The node crate's `party/scheduled.rs` supplies their real-TCP transport adapter. Each
+The node crate's `party/scheduled.rs` supplies their real-TCP transport adapter;
+`node/src/store/scheduled.rs` supplies the public-state fsynced journal. Each
 crate's `lib.rs` declares its layer
 modules and re-exports each building-block module FLAT
 (`pub use primitives::{dleq, open, shamir, vss};`,

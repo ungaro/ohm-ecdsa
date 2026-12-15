@@ -117,8 +117,9 @@ The node crate mirrors the layering under `node/src/`: `net/`, `party/`,
 | `remediation/src/pedersen.rs` | Fixed hash-to-curve CRS, Pedersen VSS/pair openings, `OpenPower` and product Sigma proofs, canonical codecs, erasure, mutation/extraction tests; primitives only, no protocol driver |
 | `remediation/src/distributed.rs` | Strict per-node scheduled DKG state machines, own-key/own-RNG isolation, one-shot stages, signed chain/private-message API, node/round-bound decisions, public complaint evidence |
 | `remediation/src/distributed_presign.rs` | Independent 34-round presign nodes, local VSS/triple state, verified openings and nonce checks, local opaque completion into `CertifiedNode`, full certified-sign arc; delivery-agnostic, no durability |
-| `node/src/party/scheduled.rs` | Real-TCP adapter for the scheduled state machines: signed-P2P-only chains/private inputs, intent/ack/share exchange, no legacy echo acceptor, mesh journal retirement; no fsynced distributed state |
-| `remediation/tests/remediation.rs` + `evidence.rs` + internal unit tests | 59 full-arc, C-1 rollback, certificate, completion-capability, H-2/H-4 evidence/framing, offline-fault, delivery/scheduling, Pedersen primitive/proof/codec, and independent-node DKG/presign/sign tests |
+| `node/src/party/scheduled.rs` | Real-TCP adapter for the scheduled state machines: signed-P2P-only chains/private inputs, intent/ack/share exchange, no legacy echo acceptor, bounded per-peer queues |
+| `node/src/store/scheduled.rs` | Fsynced public snapshot journal for id reservations, completion commitments, acknowledgement/burn choices, and pre-send release markers; torn-tail recovery, no restored live records or mid-round secrets |
+| `remediation/tests/remediation.rs` + `evidence.rs` + internal unit tests | 65 full-arc, C-1 rollback, certificate, completion-capability, H-2/H-4 evidence/framing, offline-fault, delivery/scheduling, Pedersen primitive/proof/codec, and independent-node DKG/presign/sign tests |
 
 This is a reference implementation with loopback TCP integration. It has no
 fsynced distributed protocol store, measured `Δ_prep`, production process launcher,
@@ -126,8 +127,8 @@ or production deployment claim.
 
 ## 5. Verification artifacts
 
-- `cargo test --workspace`: **305 tests** at the documented revision — 123 core,
-  117 node, and 65 remediation. The core includes the F1–F8 blame matrix,
+- `cargo test --workspace`: **309 tests** at the documented revision — 123 core,
+  121 node, and 65 remediation. The core includes the F1–F8 blame matrix,
   property tests, deterministic vectors, and five narrative-example smoke tests.
 - [`TRACEABILITY.md`](./TRACEABILITY.md): security claims mapped to concrete
   implementation and positive/negative tests, with gaps marked.

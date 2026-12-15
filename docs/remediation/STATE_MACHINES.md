@@ -306,8 +306,15 @@ on a monotonic anchored clock, authenticates future payloads before buffering,
 uses bounded per-peer writer and mailbox quotas, and retains early online
 messages. Its configurations must apply `SessionConfig::with_processing_slack`,
 which reserves `Δ_prep` as additional `W` slack and rebinds the sid. Rejected
-chains are transport noise, not local protocol aborts. There is no fsynced
-distributed-state journal, and the legacy node remains unchanged.
+chains are transport noise, not local protocol aborts.
+`node/src/store/scheduled.rs` additionally fsyncs a hash-chained public snapshot
+journal for id reservations, completion commitments, acknowledgement/burn choices,
+and pre-send release markers. A torn final frame heals to the last valid snapshot;
+a malformed complete frame fails closed. Secret records and partial offline state
+remain memory-only, restart never restores live eligibility, and mid-round
+recovery is not implemented. Whole-directory rollback to an older self-consistent
+journal remains undetectable without external state. The legacy node remains
+unchanged.
 
 A successful presign completion is the only event permitted to execute:
 

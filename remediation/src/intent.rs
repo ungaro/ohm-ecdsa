@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use k256::ecdsa::signature::{Signer, Verifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use k256::elliptic_curve::sec1::ToEncodedPoint;
-use k256::{AffinePoint, Scalar};
+use k256::{AffinePoint, ProjectivePoint, Scalar};
 use sha2::{Digest as Sha2Digest, Sha256};
 
 use ohm_ecdsa::presign::Presignature;
@@ -332,6 +332,20 @@ pub struct PublicPresignature {
     pub z_com: FeldmanCommitment,
 }
 
+impl PartialEq for PublicPresignature {
+    fn eq(&self, other: &Self) -> bool {
+        self.presign_sid == other.presign_sid
+            && self.id == other.id
+            && self.digest == other.digest
+            && self.r == other.r
+            && self.big_r == other.big_r
+            && self.u_com.points == other.u_com.points
+            && self.z_com.points == other.z_com.points
+    }
+}
+
+impl Eq for PublicPresignature {}
+
 impl PublicPresignature {
     fn new(presign_sid: Digest, digest: Digest, record: &Presignature) -> Self {
         Self {
@@ -346,7 +360,7 @@ impl PublicPresignature {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct PersistentIntent {
     burn: Option<Digest>,
     ack: Option<Digest>,
@@ -354,12 +368,25 @@ struct PersistentIntent {
 }
 
 /// Restorable public/durable state. Secret records are deliberately absent.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PersistentSnapshot {
     records: BTreeMap<(KeyId, u64), PersistentIntent>,
     known_ids: BTreeSet<(KeyId, u64)>,
     record_bindings: BTreeMap<(KeyId, Digest), u64>,
     public_records: BTreeMap<(KeyId, u64), PublicPresignature>,
+    /// Every id range ever admitted, retained across restart and refresh.
+    admitted_ranges: Vec<(KeyId, IdRange)>,
+}
+
+/// A public state transition that must reach durable storage before its
+/// dependent acknowledgement, session execution, or signing share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PersistentEvent {
+    Admit,
+    Complete,
+    Intent,
+    Release,
+    Expire,
 }
 
 struct LiveEntry {
@@ -450,6 +477,18 @@ impl CertifiedNode {
     /// Admission refuses overlap with live, terminal, historical, bound, or
     /// already admitted ids.
     pub fn admit_session(&mut self, config: SessionConfig, now: u64) -> Result<Digest> {
+        self.admit_session_with_persistence(config, now, |_, _| Ok(()))
+    }
+
+    /// Persist the id reservation before the caller may execute the session.
+    /// A failed callback leaves this process admitted but returns no session;
+    /// the durable wrapper must then remain fail-closed.
+    pub fn admit_session_with_persistence(
+        &mut self,
+        config: SessionConfig,
+        now: u64,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<Digest> {
         config.validate(&self.params, now)?;
         if config.committee_root != self.current_root {
             return Err(RemediationError::Admission("foreign committee root"));
@@ -463,6 +502,7 @@ impl CertifiedNode {
                 return Err(RemediationError::Admission("non-current epoch"));
             }
             if self
+                .persistent
                 .admitted_ranges
                 .iter()
                 .any(|(other_x, other)| *other_x == x && ranges_overlap(*other, range))
@@ -479,15 +519,27 @@ impl CertifiedNode {
                 }
             }
             self.admitted_ranges.push((x, range));
+            self.persistent.admitted_ranges.push((x, range));
         }
         let sid = config.sid();
         self.admitted.insert(sid, config);
+        persist(PersistentEvent::Admit, &self.persistent)?;
         Ok(sid)
     }
 
     /// Consume the opaque capability issued by a successfully executing driver.
     /// Callers cannot construct, clone, serialize, or deserialize this token.
     pub fn complete_presign(&mut self, completion: PresignCompletion) -> Result<Digest> {
+        self.complete_presign_with_persistence(completion, |_, _| Ok(()))
+    }
+
+    /// Persist only the public completion binding before returning success. The
+    /// secret live record remains current-process-only and is never serialized.
+    pub fn complete_presign_with_persistence(
+        &mut self,
+        completion: PresignCompletion,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<Digest> {
         let PresignCompletion { config, x, record } = completion;
         if config.session_kind != SessionKind::Presign
             || config.x != Some(key_id(&x))
@@ -530,6 +582,7 @@ impl CertifiedNode {
                 record,
             },
         );
+        persist(PersistentEvent::Complete, &self.persistent)?;
         Ok(digest)
     }
 
@@ -554,14 +607,27 @@ impl CertifiedNode {
     /// Process the first valid coordinator-signed intent. Invalid signatures and
     /// non-coordinator messages never burn. Invalid known intents do.
     pub fn receive_intent(&mut self, signed: &SignedIntent, now: u64) -> Option<SignedAck> {
+        self.receive_intent_with_persistence(signed, now, |_, _| Ok(()))
+            .expect("in-memory persistence cannot fail")
+    }
+
+    /// Persist burn/acknowledgement before constructing the returned acknowledgement.
+    pub fn receive_intent_with_persistence(
+        &mut self,
+        signed: &SignedIntent,
+        now: u64,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<Option<SignedAck>> {
         let intent = &signed.intent;
         let key = (intent.x, intent.id);
         if self.is_terminal(key) {
-            return None;
+            return Ok(None);
         }
-        let entry = self.live.get(&key)?;
+        let Some(entry) = self.live.get(&key) else {
+            return Ok(None);
+        };
         if !signed.verify_coordinator(&self.committee, &self.registry) {
-            return None;
+            return Ok(None);
         }
         let digest = intent.digest();
         if intent
@@ -576,16 +642,18 @@ impl CertifiedNode {
             || entry.digest != intent.presig_digest
         {
             self.burn_and_erase(key, digest);
-            return None;
+            persist(PersistentEvent::Intent, &self.persistent)?;
+            return Ok(None);
         }
         let persistent = self.persistent.records.entry(key).or_default();
         persistent.burn = Some(digest);
         persistent.ack = Some(digest);
         self.ack_deadlines
             .insert(key, now.saturating_add(self.ack_ttl));
+        persist(PersistentEvent::Intent, &self.persistent)?;
         let ack = SignedAck::sign(intent, self.id, &self.signing_key);
         self.remember_ack(ack.clone());
-        Some(ack)
+        Ok(Some(ack))
     }
 
     fn remember_ack(&mut self, ack: SignedAck) {
@@ -638,8 +706,27 @@ impl CertifiedNode {
     where
         F: FnOnce(&[u8]) -> bool,
     {
+        self.release_with_persistence(intent, certificate, now, authorize, |_, _| Ok(()))
+    }
+
+    /// Persist TTL burns and the pre-send release marker before share computation.
+    pub fn release_with_persistence<F>(
+        &mut self,
+        intent: &SignIntent,
+        certificate: &Certificate,
+        now: u64,
+        authorize: F,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<CertifiedShare>
+    where
+        F: FnOnce(&[u8]) -> bool,
+    {
         let key = (intent.x, intent.id);
+        let before_expiry = self.snapshot();
         self.expire_one(key, now);
+        if self.persistent != before_expiry {
+            persist(PersistentEvent::Expire, &self.persistent)?;
+        }
         let digest = intent.digest();
         let persistent = self
             .persistent
@@ -671,6 +758,7 @@ impl CertifiedNode {
             return Err(RemediationError::Unauthorized);
         }
         self.persistent.records.entry(key).or_default().released = true;
+        persist(PersistentEvent::Release, &self.persistent)?;
         let entry = self.live.remove(&key).expect("live entry checked above");
         self.ack_deadlines.remove(&key);
         let permit = CertifiedSigningPermit::new(intent, self.id, entry.record);
@@ -680,6 +768,16 @@ impl CertifiedNode {
 
     /// Expire uncertified acknowledgements, burning and erasing their secrets.
     pub fn expire(&mut self, now: u64) {
+        self.expire_with_persistence(now, |_, _| Ok(()))
+            .expect("in-memory persistence cannot fail");
+    }
+
+    pub fn expire_with_persistence(
+        &mut self,
+        now: u64,
+        mut persist: impl FnMut(PersistentEvent, &PersistentSnapshot) -> Result<()>,
+    ) -> Result<()> {
+        let before = self.snapshot();
         let due: Vec<_> = self
             .ack_deadlines
             .iter()
@@ -689,6 +787,10 @@ impl CertifiedNode {
         for key in due {
             self.expire_one(key, now);
         }
+        if self.persistent != before {
+            persist(PersistentEvent::Expire, &self.persistent)?;
+        }
+        Ok(())
     }
 
     fn expire_one(&mut self, key: (KeyId, u64), now: u64) {
@@ -758,7 +860,7 @@ impl CertifiedNode {
             ack_ttl: self.ack_ttl,
             live: BTreeMap::new(),
             admitted: BTreeMap::new(),
-            admitted_ranges: Vec::new(),
+            admitted_ranges: restored.admitted_ranges.clone(),
             persistent: restored,
             ack_pool: BTreeMap::new(),
             ack_deadlines: BTreeMap::new(),
@@ -1024,6 +1126,169 @@ impl Decode for CertifiedShare {
     }
 }
 
+const PERSISTENT_SNAPSHOT_DOMAIN: &[u8] = b"OHM-ECDSA/certified-persistent/v1";
+const MAX_SNAPSHOT_ENTRIES: u64 = 100_000;
+
+fn encode_public_record(out: &mut Vec<u8>, record: &PublicPresignature) {
+    out.extend_from_slice(&record.presign_sid);
+    out.extend_from_slice(&record.id.to_be_bytes());
+    out.extend_from_slice(&record.digest);
+    record.r.encode(out);
+    ProjectivePoint::from(record.big_r).encode(out);
+    record.u_com.encode(out);
+    record.z_com.encode(out);
+}
+
+fn decode_public_record(cursor: &mut IntentCursor) -> Option<PublicPresignature> {
+    Some(PublicPresignature {
+        presign_sid: cursor.take(32)?.try_into().ok()?,
+        id: cursor.u64()?,
+        digest: cursor.take(32)?.try_into().ok()?,
+        r: cursor.value::<Scalar>()?,
+        big_r: cursor.value::<ProjectivePoint>()?.to_affine(),
+        u_com: cursor.value::<FeldmanCommitment>()?,
+        z_com: cursor.value::<FeldmanCommitment>()?,
+    })
+}
+
+fn snapshot_count(cursor: &mut IntentCursor, minimum_entry_size: usize) -> Option<u64> {
+    let count = cursor.u64()?;
+    if count > MAX_SNAPSHOT_ENTRIES
+        || count > (cursor.bytes.len() - cursor.position) as u64 / minimum_entry_size as u64
+    {
+        return None;
+    }
+    Some(count)
+}
+
+fn optional_digest(cursor: &mut IntentCursor) -> Option<Option<Digest>> {
+    match cursor.take(1)?[0] {
+        0 => Some(None),
+        1 => Some(Some(cursor.take(32)?.try_into().ok()?)),
+        _ => None,
+    }
+}
+
+impl Encode for PersistentSnapshot {
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(PERSISTENT_SNAPSHOT_DOMAIN);
+        out.extend_from_slice(&(self.records.len() as u64).to_be_bytes());
+        for ((x, id), state) in &self.records {
+            out.extend_from_slice(x);
+            out.extend_from_slice(&id.to_be_bytes());
+            match state.burn {
+                Some(digest) => {
+                    out.push(1);
+                    out.extend_from_slice(&digest);
+                }
+                None => out.push(0),
+            }
+            match state.ack {
+                Some(digest) => {
+                    out.push(1);
+                    out.extend_from_slice(&digest);
+                }
+                None => out.push(0),
+            }
+            out.push(u8::from(state.released));
+        }
+        out.extend_from_slice(&(self.known_ids.len() as u64).to_be_bytes());
+        for (x, id) in &self.known_ids {
+            out.extend_from_slice(x);
+            out.extend_from_slice(&id.to_be_bytes());
+        }
+        out.extend_from_slice(&(self.record_bindings.len() as u64).to_be_bytes());
+        for ((x, digest), id) in &self.record_bindings {
+            out.extend_from_slice(x);
+            out.extend_from_slice(digest);
+            out.extend_from_slice(&id.to_be_bytes());
+        }
+        out.extend_from_slice(&(self.public_records.len() as u64).to_be_bytes());
+        for ((x, id), record) in &self.public_records {
+            out.extend_from_slice(x);
+            out.extend_from_slice(&id.to_be_bytes());
+            encode_public_record(out, record);
+        }
+        out.extend_from_slice(&(self.admitted_ranges.len() as u64).to_be_bytes());
+        for (x, range) in &self.admitted_ranges {
+            out.extend_from_slice(x);
+            out.extend_from_slice(&range.start.to_be_bytes());
+            out.extend_from_slice(&range.count.to_be_bytes());
+        }
+    }
+}
+
+impl Decode for PersistentSnapshot {
+    fn decode(bytes: &[u8]) -> Option<(Self, usize)> {
+        let mut cursor = IntentCursor::new(bytes);
+        if cursor.take(PERSISTENT_SNAPSHOT_DOMAIN.len())? != PERSISTENT_SNAPSHOT_DOMAIN {
+            return None;
+        }
+        let mut snapshot = Self::default();
+        for _ in 0..snapshot_count(&mut cursor, 44)? {
+            let x = cursor.take(33)?.try_into().ok()?;
+            let id = cursor.u64()?;
+            let state = PersistentIntent {
+                burn: optional_digest(&mut cursor)?,
+                ack: optional_digest(&mut cursor)?,
+                released: match cursor.take(1)?[0] {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                },
+            };
+            if snapshot.records.insert((x, id), state).is_some() {
+                return None;
+            }
+        }
+        for _ in 0..snapshot_count(&mut cursor, 41)? {
+            if !snapshot
+                .known_ids
+                .insert((cursor.take(33)?.try_into().ok()?, cursor.u64()?))
+            {
+                return None;
+            }
+        }
+        for _ in 0..snapshot_count(&mut cursor, 73)? {
+            let key = (
+                cursor.take(33)?.try_into().ok()?,
+                cursor.take(32)?.try_into().ok()?,
+            );
+            let id = cursor.u64()?;
+            if snapshot.record_bindings.insert(key, id).is_some() {
+                return None;
+            }
+        }
+        for _ in 0..snapshot_count(&mut cursor, 41)? {
+            let x = cursor.take(33)?.try_into().ok()?;
+            let id = cursor.u64()?;
+            let record = decode_public_record(&mut cursor)?;
+            if record.id != id || snapshot.public_records.insert((x, id), record).is_some() {
+                return None;
+            }
+        }
+        for _ in 0..snapshot_count(&mut cursor, 49)? {
+            let x: KeyId = cursor.take(33)?.try_into().ok()?;
+            let range = IdRange {
+                start: cursor.u64()?,
+                count: cursor.u64()?,
+            };
+            if range.count == 0
+                || range.count > MAX_ID_RANGE
+                || range.start.checked_add(range.count - 1).is_none()
+                || snapshot
+                    .admitted_ranges
+                    .iter()
+                    .any(|(other_x, other)| *other_x == x && ranges_overlap(*other, range))
+            {
+                return None;
+            }
+            snapshot.admitted_ranges.push((x, range));
+        }
+        Some((snapshot, cursor.position))
+    }
+}
+
 struct IntentCursor<'a> {
     bytes: &'a [u8],
     position: usize,
@@ -1218,5 +1483,25 @@ mod tests {
             fixture.nodes[0].complete_presign(duplicate),
             Err(RemediationError::RecordConflict)
         );
+
+        let snapshot = fixture.nodes[0].snapshot();
+        let mut bytes = Vec::new();
+        snapshot.encode(&mut bytes);
+        let (decoded, used) = PersistentSnapshot::decode(&bytes).unwrap();
+        assert_eq!(used, bytes.len());
+        assert_eq!(decoded, snapshot);
+        for end in 0..bytes.len() {
+            assert!(PersistentSnapshot::decode(&bytes[..end]).is_none());
+        }
+        bytes.push(0);
+        let (_, used) = PersistentSnapshot::decode(&bytes).unwrap();
+        assert_ne!(used, bytes.len());
+
+        let mut restored = fixture.nodes.remove(0).rollback(snapshot);
+        assert!(!restored.has_live(key_id(&fixture.x), 1));
+        assert!(matches!(
+            restored.admit_session(fixture.config.clone(), 0),
+            Err(RemediationError::Admission("admitted id overlap"))
+        ));
     }
 }

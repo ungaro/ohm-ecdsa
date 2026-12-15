@@ -191,9 +191,9 @@ Rust 1.75+ (MSRV), no system dependencies:
 cargo test --workspace
 ```
 
-305 tests workspace-wide at the documented revision (core 123: unit +
+309 tests workspace-wide at the documented revision (core 123: unit +
 integration + the F1–F8 blame matrix + proptest properties + deterministic
-test vectors; node 117: thread- and process-level suites covering the mesh,
+test vectors; node 121: thread- and process-level suites covering the mesh,
 persistence, ceremony, resilience, robustness, TLS, and the pool manager;
 remediation 65: executing scheduled DKG→presign→certified-sign, C-1 rollback
 attacks, exact-slot/early-buffer/ack-pool regressions, nonuniform and candidate-

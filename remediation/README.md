@@ -225,9 +225,13 @@ or cover every mutation listed in `docs/remediation/C1-H1.md` §8.3.
 - **TCP is loopback reference evidence.** The adapter requires committee-pinned
   mTLS and signed P2P envelopes, rejects legacy echo traffic, timestamps arrivals
   monotonically, and uses bounded per-peer send/receive queues. It is not a
-  separate-process deployment, an fsynced distributed-state journal, or a CLI.
-- **Reference durability only.** The permit and pre-send marker enforce process
-  ordering, but there is no fsynced journal; crash persistence is not claimed.
+  separate-process deployment or a CLI.
+- **Public-history durability only.** `node/src/store/scheduled.rs` fsyncs id
+  reservations, public completion bindings, acknowledgement/burn choices, and
+  pre-send release markers with torn-tail recovery. Secret records and partial
+  offline state are never persisted; restart restores no live eligibility and
+  mid-round recovery is not claimed. Whole-directory rollback still needs
+  external monotonic state for prevention.
 - **Preparation bounds are configured, not measured.** A deployment must measure
   the heaviest batch-DLEQ round and enforce `Δ_prep`.
 - **Environmental assumptions remain:** honest time source, offline timing bounds

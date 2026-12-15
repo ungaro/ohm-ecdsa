@@ -109,7 +109,9 @@
 //!   sends use bounded per-peer workers, and future/online queues have per-peer
 //!   quotas, so one slow peer cannot stall protocol processing or exhaust a
 //!   shared buffer;
-//! * there is no fsynced distributed-state journal or production crash recovery.
+//! * `store/scheduled.rs` journals public id/commitment/acknowledgement/release
+//!   state with fsync and torn-tail recovery; secret records and mid-round
+//!   recovery stay memory-only, and whole-directory rollback needs external state.
 //!
 //! H2 (network resilience — [`mesh`], [`party`]):
 //!
@@ -252,6 +254,7 @@ pub mod store;
 pub use net::{mesh, tls, transport, wire};
 pub use party::{metrics, pool, scheduled};
 pub use setup::{ceremony, seed};
+pub use store::scheduled::{DurableCertifiedNode, DurablePresignNode, ScheduledStoreError};
 pub use store::{locked, persist, seal};
 
 pub use mesh::Node;

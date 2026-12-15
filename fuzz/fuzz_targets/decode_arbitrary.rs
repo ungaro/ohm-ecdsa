@@ -8,7 +8,7 @@ use ohm_ecdsa::transport::{Decode, DkgMessage, Encode, Envelope, SignedEnvelope}
 use ohm_ecdsa::vss::FeldmanCommitment;
 use ohm_ecdsa_remediation::broadcast::Chain;
 use ohm_ecdsa_remediation::evidence::{DealtShareBlameToken, ScheduledDealtShareBlameToken};
-use ohm_ecdsa_remediation::intent::{CertifiedShare, SignedAck, SignedIntent};
+use ohm_ecdsa_remediation::intent::{CertifiedShare, PersistentSnapshot, SignedAck, SignedIntent};
 use ohm_ecdsa_remediation::pedersen::{
     PedersenCommitment, PedersenShare, PowerShare, ProductProof,
 };
@@ -65,6 +65,7 @@ fuzz_target!(|data: &[u8]| {
     check::<SignedIntent>(data);
     check::<SignedAck>(data);
     check::<CertifiedShare>(data);
+    check::<PersistentSnapshot>(data);
     check::<ScheduledPayload>(data);
     check::<Envelope<ScheduledPayload>>(data);
     check::<SignedEnvelope<ScheduledPayload>>(data);
